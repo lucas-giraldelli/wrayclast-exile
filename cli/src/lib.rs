@@ -6,6 +6,7 @@ pub mod pseudo;
 pub mod rates;
 pub mod stats;
 pub mod trade;
+pub mod tray;
 pub mod x11;
 
 pub use item::{parse_item, Item, Modifier};

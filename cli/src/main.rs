@@ -1,7 +1,8 @@
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use std::io::Read;
-use wrayclast::{parse_item, rates, trade, x11};
+use std::path::PathBuf;
+use wrayclast::{parse_item, rates, trade, tray, x11};
 
 const DEFAULT_LEAGUE: &str = "Conquerors of Wraeclast";
 
@@ -39,6 +40,12 @@ enum Command {
     CopyItem,
     /// Tap Ctrl and Alt in the focused X11 window, so the game drops a modifier it thinks is held.
     ReleaseModifiers,
+    /// Tray icon showing the hotkey, with "Change hotkey" and "Restart overlay".
+    Tray {
+        /// The overlay's Quickshell folder (default: the repo's shell/ next to this binary).
+        #[arg(long)]
+        shell: Option<PathBuf>,
+    },
     /// Currency rates to Exalted Orbs from poe.ninja (cached for 30 minutes).
     Rates {
         #[arg(long, default_value = DEFAULT_LEAGUE)]
@@ -60,6 +67,15 @@ fn read_stdin() -> Result<String> {
 fn print<T: serde::Serialize>(v: &T) -> Result<()> {
     println!("{}", serde_json::to_string_pretty(v)?);
     Ok(())
+}
+
+/// The repo's shell/ folder, found by walking up from the binary (cli/target/release).
+fn find_shell_dir() -> Result<PathBuf> {
+    let exe = std::env::current_exe()?.canonicalize()?;
+    exe.ancestors()
+        .map(|d| d.join("shell"))
+        .find(|d| d.join("shell.qml").is_file())
+        .ok_or_else(|| anyhow::anyhow!("could not find the overlay's shell/ folder: pass --shell"))
 }
 
 fn main() -> Result<()> {
@@ -88,6 +104,13 @@ fn main() -> Result<()> {
         }
         Command::CopyItem => x11::copy_item(),
         Command::ReleaseModifiers => x11::release_modifiers(),
+        Command::Tray { shell } => {
+            let shell = match shell {
+                Some(s) => s,
+                None => find_shell_dir()?,
+            };
+            tray::run(shell)
+        }
         Command::Rates { league, refresh } => print(&rates::get(&league, refresh)?),
     }
 }
