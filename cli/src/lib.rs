@@ -1,5 +1,6 @@
 //! Path of Exile 2 item parser and trade2 price checker.
 
+pub mod binder;
 pub mod data;
 pub mod item;
 pub mod pseudo;

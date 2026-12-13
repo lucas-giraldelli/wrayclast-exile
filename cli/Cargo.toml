@@ -16,7 +16,10 @@ path = "src/lib.rs"
 
 [dependencies]
 anyhow = "1"
+ashpd = { version = "0.14.3", default-features = false, features = ["async-io", "global_shortcuts"] }
+async-io = "2.6.0"
 clap = { version = "4", features = ["derive"] }
+futures-util = "0.3.34"
 ksni = { version = "0.3.9", features = ["blocking"] }
 png = "0.18.1"
 regex = "1"

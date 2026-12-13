@@ -5,7 +5,11 @@ use anyhow::{anyhow, Result};
 use ksni::blocking::TrayMethods;
 use std::path::PathBuf;
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::{thread, time::Duration};
+
+use crate::binder;
 
 pub const DEFAULT_HOTKEY: &str = "CTRL + D";
 
@@ -64,6 +68,11 @@ fn icon(bytes: &[u8]) -> Option<ksni::Icon> {
 struct Tray {
     shell_dir: PathBuf,
     hotkey: String,
+    /// the trigger the desktop reports for the portal shortcut, when it differs
+    assigned: Option<String>,
+    /// "Change hotkey" opens the desktop's own shortcut settings (portal v2)
+    desktop_settings: bool,
+    configure: Arc<AtomicBool>,
 }
 
 impl Tray {
@@ -77,6 +86,18 @@ impl Tray {
             .args(args)
             .spawn()
             .and_then(|mut c| c.wait());
+    }
+
+    fn label(&self) -> String {
+        self.assigned.clone().unwrap_or_else(|| pretty(&self.hotkey))
+    }
+
+    fn change_hotkey(&self) {
+        if self.desktop_settings {
+            self.configure.store(true, Ordering::SeqCst);
+        } else {
+            self.ipc(&["rebind"]);
+        }
     }
 
     fn restart_overlay(&self) {
@@ -113,26 +134,26 @@ impl ksni::Tray for Tray {
     fn tool_tip(&self) -> ksni::ToolTip {
         ksni::ToolTip {
             title: "Wrayclast Exile".into(),
-            description: format!("Price check: {}", pretty(&self.hotkey)),
+            description: format!("Price check: {}", self.label()),
             ..Default::default()
         }
     }
     // a left click opens the hotkey panel too
     fn activate(&mut self, _x: i32, _y: i32) {
-        self.ipc(&["rebind"]);
+        self.change_hotkey();
     }
     fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
         use ksni::menu::*;
         vec![
             StandardItem {
-                label: format!("Price check: {}", pretty(&self.hotkey)),
+                label: format!("Price check: {}", self.label()),
                 enabled: false,
                 ..Default::default()
             }
             .into(),
             StandardItem {
                 label: "Change hotkey...".into(),
-                activate: Box::new(|t: &mut Self| t.ipc(&["rebind"])),
+                activate: Box::new(|t: &mut Self| t.change_hotkey()),
                 ..Default::default()
             }
             .into(),
@@ -155,12 +176,22 @@ impl ksni::Tray for Tray {
 
 /// Run the tray until quit. `shell_dir` is the overlay's Quickshell config.
 pub fn run(shell_dir: PathBuf) -> Result<()> {
+    let kind = binder::detect();
+    let configure = Arc::new(AtomicBool::new(false));
+    let script = shell_dir.join("../scripts/price-check.sh");
     let handle = Tray {
         shell_dir,
         hotkey: hotkey(),
+        assigned: None,
+        desktop_settings: kind == binder::Kind::Portal && binder::portal_can_configure(),
+        configure: configure.clone(),
     }
     .spawn()
     .map_err(|e| anyhow!("starting the tray (is a StatusNotifier host running?): {e}"))?;
+    let h = handle.clone();
+    binder::start(kind, script, configure, move |d| {
+        h.update(|t| t.assigned = Some(d));
+    });
     // follow hotkey changes made from the overlay
     let mut last = hotkey();
     loop {
