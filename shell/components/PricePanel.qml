@@ -87,6 +87,9 @@ Rectangle {
             spacing: 6
             opacity: Pricer.busy ? 0.45 : 1
 
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 0
             Row {
                 spacing: -1
                 Repeater {
@@ -115,6 +118,32 @@ Rectangle {
                 }
             }
 
+                Item { Layout.fillWidth: true }
+                // searches only on demand: every search spends the trade API's budget
+                Rectangle {
+                    visible: Pricer.source !== "ninja"
+                    readonly property bool primary: !Pricer.result || Pricer.dirty
+                    implicitWidth: searchLabel.implicitWidth + 22
+                    implicitHeight: 26
+                    color: primary ? Theme.gold : "transparent"
+                    border.color: primary ? Theme.gold : Theme.goldDim
+                    opacity: Pricer.busy ? 0.5 : 1
+                    Txt {
+                        id: searchLabel
+                        anchors.centerIn: parent
+                        font.pixelSize: 15
+                        text: Pricer.busy ? "Searching" : (Pricer.result ? "Search again" : "Search")
+                        color: parent.primary ? "#000000" : Theme.gold
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: !Pricer.busy
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: Pricer.search(false)
+                    }
+                }
+            }
+
             Txt {
                 visible: Pricer.source === "ninja"
                 Layout.fillWidth: true
@@ -129,12 +158,12 @@ Rectangle {
                 visible: Pricer.source !== "ninja"
                 Layout.fillWidth: true
                 Txt {
-                    text: Pricer.median !== null ? root.fmtEx(Pricer.median).toUpperCase() : (Pricer.busy ? "..." : "-")
+                    text: Pricer.median !== null ? root.fmtEx(Pricer.median).toUpperCase() : (Pricer.busy ? "..." : "")
                     font.pixelSize: 34
                     color: "#ffffff"
                 }
                 Txt {
-                    text: Pricer.listings.length ? "median" : (Pricer.busy ? "" : "no listings")
+                    text: Pricer.listings.length ? "median" : (Pricer.busy ? "" : (Pricer.result ? "no listings" : "pick the mods, then Search"))
                     font.pixelSize: 17
                     color: Theme.muted
                     Layout.alignment: Qt.AlignBottom
@@ -291,12 +320,12 @@ Rectangle {
                 }
             }
         }
-        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.line; visible: Pricer.source !== "ninja" }
+        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.line; visible: list.visible }
 
         // listings: the price in exalted, the seller's own price beside it
         ListView {
             id: list
-            visible: Pricer.source !== "ninja"
+            visible: Pricer.source !== "ninja" && Pricer.listings.length > 0
             Layout.fillWidth: true
             implicitHeight: Math.min(contentHeight, 340)
             clip: true

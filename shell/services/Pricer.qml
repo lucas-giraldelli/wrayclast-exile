@@ -27,6 +27,8 @@ Singleton {
     property var rates: null
     property bool busy: false
     property string error: ""
+    // the selection or the source changed since the last search
+    property bool dirty: false
 
 
     // listings converted to exalted, cheapest first
@@ -72,6 +74,7 @@ Singleton {
         rows = [];
         result = null;
         error = "";
+        dirty = false;
         busy = true;
         if (!rates)
             ratesProc.running = true;
@@ -91,31 +94,42 @@ Singleton {
             next.push(r);
         }
         rows = next;
-        search(true);
+        dirty = true;
     }
 
     function setSource(s) {
+        if (s !== source && result)
+            dirty = true;
         source = s;
-        if (s !== "ninja")
-            search(true);
     }
 
-    function search(explicit) {
+    // dry: only ask the CLI which stats it would pick (no request to the trade
+    // site), to tick them. Otherwise one search plus one fetch of 10 listings:
+    // the trade API blocks for minutes when it gets too many.
+    function search(dry) {
         if (!item)
             return;
         const args = ["search", "--league", Config.league];
+        if (dry)
+            args.push("--dry-run");
+        else
+            args.push("--limit", "10");
         if (source === "all")
             args.push("--all-listings");
-        if (explicit) {
+        if (!dry) {
             const keys = [];
             for (let i = 0; i < rows.length; i++)
                 if (rows[i].on)
                     keys.push(String(rows[i].key));
             args.push("--select", keys.join(","));
         }
-        busy = true;
+        busy = !dry;
+        if (!dry) {
+            dirty = false;
+            error = "";
+        }
         searchProc.command = ["sh", "-c", "f=$1; shift; exec \"$@\" < \"$f\"", "sh", Config.itemFile, Config.cli].concat(args);
-        searchProc.selectionExplicit = explicit;
+        searchProc.dry = dry;
         searchProc.running = true;
     }
 
@@ -153,7 +167,8 @@ Singleton {
                 try {
                     root.item = JSON.parse(text);
                     root.rows = root.buildRows(root.item);
-                    root.search(false);
+                    root.busy = false;
+                    root.search(true);
                 } catch (e) {
                     root.busy = false;
                     root.error = "Could not read this item";
@@ -168,16 +183,19 @@ Singleton {
 
     Process {
         id: searchProc
-        property bool selectionExplicit: false
+        property bool dry: false
         stdout: StdioCollector {
             onStreamFinished: {
                 root.busy = false;
                 try {
-                    root.result = JSON.parse(text);
-                    if (!searchProc.selectionExplicit)
-                        root.markSelected(root.result.selected || []);
+                    const out = JSON.parse(text);
+                    if (searchProc.dry)
+                        root.markSelected(out.selected || []);
+                    else
+                        root.result = out;
                 } catch (e) {
-                    root.result = null;
+                    if (!searchProc.dry)
+                        root.result = null;
                 }
             }
         }
@@ -186,7 +204,9 @@ Singleton {
                 const t = text.trim();
                 if (t) {
                     console.warn("wrayclast search:", t);
-                    root.error = t.split("\n").pop();
+                    const last = t.split("\n").pop();
+                    const wait = last.match(/wait (\d+) seconds/);
+                    root.error = wait ? "The trade site is rate limiting: try again in " + Math.ceil(wait[1] / 60) + " min" : last.replace(/^Error: /, "");
                 }
             }
         }
