@@ -29,10 +29,11 @@ ShellRoot {
     // beside the game's tooltip: to the left of it when the item is on the right
     // half of the screen (inventory), to the right otherwise (stash); kept on screen
     readonly property bool leftSide: Pricer.cursorX > sw / 2
-    readonly property int panelX: Math.round(Math.max(8, Math.min(sw - Theme.width - 8, leftSide
+    // plus the offset the user dragged it by
+    readonly property int panelX: Math.round(Math.max(8, Math.min(sw - Theme.width - 8, Pricer.dragX + (leftSide
         ? Pricer.cursorX - Config.tooltipHalfWidth - 14 - Theme.width
-        : Pricer.cursorX + Config.tooltipHalfWidth + 14)))
-    readonly property int panelY: Math.round(Math.max(8, Math.min(sh - panel.implicitHeight - 8, Pricer.cursorY - 160)))
+        : Pricer.cursorX + Config.tooltipHalfWidth + 14))))
+    readonly property int panelY: Math.round(Math.max(8, Math.min(sh - panel.implicitHeight - 8, Pricer.dragY + Pricer.cursorY - 160)))
 
     PanelWindow {
         screen: shell.screenObj

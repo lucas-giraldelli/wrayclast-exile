@@ -38,9 +38,32 @@ Rectangle {
         anchors { left: parent.left; right: parent.right; top: parent.top; margins: 1 }
         spacing: 0
 
-        // header: name, base, item level, close
+        // header: name, base, item level, close. Dragging it moves the panel (the
+        // offset is remembered); a double click puts it back beside the tooltip.
         RowLayout {
             Layout.fillWidth: true
+            MouseArea {
+                parent: root
+                x: 0
+                y: 0
+                width: root.width - 40
+                height: 44
+                cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                property real px
+                property real py
+                onPressed: mouse => {
+                    px = mouse.x;
+                    py = mouse.y;
+                }
+                // the surface moves with the pointer, so the point under it stays
+                // put: each move adds just the step since the last one
+                onPositionChanged: mouse => {
+                    Pricer.dragX += mouse.x - px;
+                    Pricer.dragY += mouse.y - py;
+                }
+                onReleased: Pricer.saveOffset()
+                onDoubleClicked: Pricer.resetOffset()
+            }
             Layout.margins: Theme.pad
             Layout.bottomMargin: 8
             spacing: 10
