@@ -280,6 +280,13 @@ Singleton {
         }
         function close(): void {
             root.close();
+            if (Hotkey.capturing)
+                Hotkey.cancel();
+        }
+        // open the "Change hotkey" panel (the tray calls this)
+        function rebind(): void {
+            root.close();
+            Hotkey.start();
         }
     }
 }

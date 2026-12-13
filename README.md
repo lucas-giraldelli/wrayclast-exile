@@ -49,6 +49,28 @@ See `THIRD_PARTY.md`.
 
 This project is not affiliated with Grinding Gear Games.
 
+## Tray and hotkey
+
+`wrayclast tray` puts an icon in the system tray (StatusNotifierItem). Its menu
+shows the price-check hotkey and has "Change hotkey...", which opens a panel that
+takes the next key combination (a letter or digit with Ctrl, Alt or Shift, or an
+F key) and saves it as `"hotkey"` in `~/.config/wrayclast/config.json`, in
+Hyprland's form (`"CTRL + D"`). On Hyprland, read it in your config and the panel
+reloads Hyprland to apply it:
+
+```lua
+local function wrayclastHotkey()
+    local f = io.open(os.getenv("HOME") .. "/.config/wrayclast/config.json", "r")
+    if not f then return "CTRL + D" end
+    local text = f:read("a")
+    f:close()
+    return text:match('"hotkey"%s*:%s*"([^"]+)"') or "CTRL + D"
+end
+hl.bind(wrayclastHotkey(), hl.dsp.exec_cmd("/path/to/wrayclast-exile/scripts/price-check.sh"))
+```
+
+On other compositors, set the same keys in their shortcut settings.
+
 ## Compositors
 
 The panel is a layer-shell surface, so it runs on any compositor that implements

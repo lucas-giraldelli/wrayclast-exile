@@ -94,4 +94,22 @@ ShellRoot {
             Keys.onEscapePressed: Pricer.close()
         }
     }
+
+    // "Change hotkey", centred, holding the keyboard while it waits for the keys
+    PanelWindow {
+        screen: shell.screenObj
+        visible: Hotkey.capturing
+        implicitWidth: hotkeyPanel.implicitWidth
+        implicitHeight: hotkeyPanel.implicitHeight
+        exclusionMode: ExclusionMode.Ignore
+        color: "transparent"
+        WlrLayershell.namespace: "wrayclast"
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+
+        HotkeyPanel {
+            id: hotkeyPanel
+            anchors.fill: parent
+        }
+    }
 }

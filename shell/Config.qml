@@ -23,7 +23,10 @@ Singleton {
         // how dark the game gets while the panel is open (0 = off)
         dim: 0.55,
         // output name to show the panel on (e.g. "DP-2"); empty = the focused one
-        screen: ""
+        screen: "",
+        // the price-check hotkey, in Hyprland's form; the compositor config reads
+        // it (see README), the tray and the "Change hotkey" panel write it
+        hotkey: "CTRL + D"
     })
 
     property var user: ({})
@@ -43,8 +46,21 @@ Singleton {
     readonly property string source: data.source
     readonly property real dim: data.dim
     readonly property string screen: data.screen
+    readonly property string hotkey: data.hotkey
+
+    // write one key into config.json, keeping everything else the user set
+    function set(key, value) {
+        const next = {};
+        for (const k in user)
+            next[k] = user[k];
+        next[key] = value;
+        user = next;
+        file.setText(JSON.stringify(next, null, 2) + "\n");
+    }
 
     FileView {
+        id: file
+        atomicWrites: true
         path: Quickshell.env("HOME") + "/.config/wrayclast/config.json"
         watchChanges: true
         onFileChanged: reload()
