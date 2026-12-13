@@ -20,12 +20,18 @@ fn config_path() -> PathBuf {
     base.join("wrayclast/config.json")
 }
 
-/// The hotkey in the config, in Hyprland's form ("CTRL + D").
-pub fn hotkey() -> String {
+/// One key of config.json, if the file and the key are there.
+pub fn config_value(key: &str) -> Option<serde_json::Value> {
     std::fs::read_to_string(config_path())
         .ok()
         .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
-        .and_then(|v| v["hotkey"].as_str().map(str::to_string))
+        .and_then(|mut v| v.get_mut(key).map(serde_json::Value::take))
+}
+
+/// The hotkey in the config, in Hyprland's form ("CTRL + D").
+pub fn hotkey() -> String {
+    config_value("hotkey")
+        .and_then(|v| v.as_str().map(str::to_string))
         .unwrap_or_else(|| DEFAULT_HOTKEY.to_string())
 }
 

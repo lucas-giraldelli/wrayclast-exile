@@ -1,6 +1,9 @@
 //! Puts the price-check hotkey into the compositor, and keeps it in step with
 //! `"hotkey"` in config.json (Hyprland's form, "CTRL + D"):
-//! - Hyprland: its config reads config.json; the hotkey panel reloads it.
+//! - Hyprland (0.57+, Lua config): a runtime bind through `hyprctl eval`, put back
+//!   after every config reload. It only acts while Path of Exile 2 has focus and
+//!   lets the keys through, so Ctrl+D still works everywhere else. `"bind": false`
+//!   in config.json turns it off for a config that binds the script itself.
 //! - Sway: `swaymsg bindsym` at runtime.
 //! - anything else with the GlobalShortcuts portal (KDE Plasma...): a portal
 //!   session whose "price-check" shortcut runs the hotkey script. With portal
@@ -80,6 +83,96 @@ pub fn portal_trigger(hk: &str) -> String {
         .collect();
     out.push(keysym(&key));
     out.join("+")
+}
+
+/// The Lua that (re)binds the hotkey in Hyprland. Global `_wrayclast_bind` keeps the
+/// handle so a new hotkey replaces the old one.
+pub fn hypr_lua(hk: &str, script: &Path) -> String {
+    let cmd = format!("'{}'", script.display().to_string().replace('\'', r"'\''"));
+    format!(
+        "if _wrayclast_bind then pcall(function() _wrayclast_bind:remove() end) end \
+         _wrayclast_bind = hl.bind({hk}, function() \
+           local w = hl.get_active_window() \
+           if w and (w.class == 'steam_app_2694490' or w.title == 'Path of Exile 2') then \
+             hl.exec_cmd({cmd}) \
+           end \
+         end, {{ non_consuming = true, description = 'Wrayclast Exile: price check' }})",
+        hk = lua_str(hk),
+        cmd = lua_str(&cmd),
+    )
+}
+
+fn lua_str(s: &str) -> String {
+    let mut out = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn bind_wanted() -> bool {
+    crate::tray::config_value("bind").and_then(|v| v.as_bool()) != Some(false)
+}
+
+fn hypr_apply(script: &Path) {
+    if !bind_wanted() {
+        return;
+    }
+    match Command::new("hyprctl").arg("eval").arg(hypr_lua(&hotkey(), script)).output() {
+        Ok(o) if String::from_utf8_lossy(&o.stdout).trim() == "ok" => {}
+        Ok(o) => eprintln!(
+            "wrayclast tray: Hyprland did not take the bind (Hyprland 0.57+ with a Lua config is needed): {}",
+            String::from_utf8_lossy(&o.stdout).trim()
+        ),
+        Err(e) => eprintln!("wrayclast tray: hyprctl: {e}"),
+    }
+}
+
+/// Bind now, again after each config reload (it drops runtime binds) and when the
+/// hotkey changes.
+fn hypr_loop(script: PathBuf) {
+    use std::io::{BufRead, BufReader};
+    use std::os::unix::net::UnixStream;
+    let sock = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_default()
+        .join("hypr")
+        .join(std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").unwrap_or_default())
+        .join(".socket2.sock");
+    let mut bound = hotkey();
+    hypr_apply(&script);
+    loop {
+        let Ok(stream) = UnixStream::connect(&sock) else {
+            std::thread::sleep(Duration::from_secs(5));
+            continue;
+        };
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+        let mut reader = BufReader::new(stream);
+        let mut line = String::new();
+        loop {
+            line.clear();
+            match reader.read_line(&mut line) {
+                Ok(0) => break,
+                Ok(_) if line.starts_with("configreloaded>>") => hypr_apply(&script),
+                Ok(_) => {}
+                Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {
+                    let now = hotkey();
+                    if now != bound {
+                        bound = now;
+                        hypr_apply(&script);
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
 }
 
 fn sway_apply(old: Option<&str>, new: &str, script: &Path) {
@@ -252,7 +345,9 @@ pub fn start(
     label: impl Fn(String) + Send + 'static,
 ) {
     match kind {
-        Kind::Hyprland => {}
+        Kind::Hyprland => {
+            std::thread::spawn(move || hypr_loop(script));
+        }
         Kind::Sway => {
             std::thread::spawn(move || {
                 let mut bound = hotkey();
@@ -289,5 +384,16 @@ mod tests {
         assert_eq!(sway_combo("SUPER + F5"), "Mod4+F5");
         assert_eq!(portal_trigger("CTRL + D"), "CTRL+d");
         assert_eq!(portal_trigger("SUPER + SHIFT + 4"), "LOGO+SHIFT+4");
+    }
+
+    // Catches: a script path with a quote or space breaking out of the Lua string or
+    // the shell command, or the bind losing its game-only, pass-through guard.
+    #[test]
+    fn hyprland_bind() {
+        let lua = hypr_lua("CTRL + D", Path::new("/opt/it's here/price-check.sh"));
+        assert!(lua.contains(r#"hl.bind("CTRL + D", function()"#), "{lua}");
+        assert!(lua.contains(r#"hl.exec_cmd("'/opt/it'\\''s here/price-check.sh'")"#), "{lua}");
+        assert!(lua.contains("w.class == 'steam_app_2694490'"), "{lua}");
+        assert!(lua.contains("non_consuming = true"), "{lua}");
     }
 }
