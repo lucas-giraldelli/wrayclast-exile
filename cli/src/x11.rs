@@ -41,6 +41,28 @@ fn keycode(conn: &impl Connection, keysym: u32) -> Result<u8> {
         .ok_or_else(|| anyhow!("no keycode for keysym {keysym:#x}"))
 }
 
+/// Tap Ctrl and Alt once each in the focused X11 window. The overlay takes the
+/// keyboard while the hotkey's Ctrl is still down, so the game never sees it
+/// released and keeps acting as if it were held (items stop moving in the
+/// inventory). A fresh press and release resets its state.
+pub fn release_modifiers() -> Result<()> {
+    let (conn, screen) = connect()?;
+    let root = conn.setup().roots[screen].root;
+    conn.xtest_get_version(2, 2)?
+        .reply()
+        .context("the X server has no XTEST extension")?;
+    for sym in [XK_CONTROL_L, XK_ALT_L] {
+        let code = keycode(&conn, sym)?;
+        for kind in [KEY_PRESS_EVENT, KEY_RELEASE_EVENT] {
+            conn.xtest_fake_input(kind, code, x11rb::CURRENT_TIME, root, 0, 0, 0)?;
+            conn.flush()?;
+            thread::sleep(Duration::from_millis(8));
+        }
+    }
+    conn.sync()?;
+    Ok(())
+}
+
 /// Press and release Ctrl+Alt+C through XTEST.
 pub fn copy_item() -> Result<()> {
     let (conn, screen) = connect()?;

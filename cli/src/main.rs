@@ -37,6 +37,8 @@ enum Command {
     Cursor,
     /// Press Ctrl+Alt+C in the focused X11 window (the game's advanced item copy) via XTEST.
     CopyItem,
+    /// Tap Ctrl and Alt in the focused X11 window, so the game drops a modifier it thinks is held.
+    ReleaseModifiers,
     /// Currency rates to Exalted Orbs from poe.ninja (cached for 30 minutes).
     Rates {
         #[arg(long, default_value = DEFAULT_LEAGUE)]
@@ -85,6 +87,7 @@ fn main() -> Result<()> {
             Ok(())
         }
         Command::CopyItem => x11::copy_item(),
+        Command::ReleaseModifiers => x11::release_modifiers(),
         Command::Rates { league, refresh } => print(&rates::get(&league, refresh)?),
     }
 }
