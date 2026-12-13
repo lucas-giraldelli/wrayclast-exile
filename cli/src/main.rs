@@ -1,7 +1,7 @@
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use std::io::Read;
-use wrayclast::{parse_item, rates, trade};
+use wrayclast::{parse_item, rates, trade, x11};
 
 const DEFAULT_LEAGUE: &str = "Conquerors of Wraeclast";
 
@@ -33,6 +33,10 @@ enum Command {
         #[arg(long)]
         dry_run: bool,
     },
+    /// Print the pointer position ("X Y") as X11 (Xwayland) sees it.
+    Cursor,
+    /// Press Ctrl+Alt+C in the focused X11 window (the game's advanced item copy) via XTEST.
+    CopyItem,
     /// Currency rates to Exalted Orbs from poe.ninja (cached for 30 minutes).
     Rates {
         #[arg(long, default_value = DEFAULT_LEAGUE)]
@@ -75,6 +79,12 @@ fn main() -> Result<()> {
             }
             print(&trade::search(&league, body, stats, limit)?)
         }
+        Command::Cursor => {
+            let (x, y) = x11::cursor()?;
+            println!("{x} {y}");
+            Ok(())
+        }
+        Command::CopyItem => x11::copy_item(),
         Command::Rates { league, refresh } => print(&rates::get(&league, refresh)?),
     }
 }
