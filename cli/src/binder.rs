@@ -123,16 +123,19 @@ pub fn install_desktop_entry() {
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share"));
     let icon = data.join(format!("icons/hicolor/64x64/apps/{APP_ID}.png"));
-    if !icon.exists() {
+    let png: &[u8] = include_bytes!("../../assets/tray-64.png");
+    if std::fs::read(&icon).ok().as_deref() != Some(png) {
         if let Some(dir) = icon.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        let _ = std::fs::write(&icon, include_bytes!("../../assets/tray-64.png"));
+        let _ = std::fs::write(&icon, png);
     }
     let exe = std::env::current_exe().unwrap_or_default();
     let entry = format!(
-        "[Desktop Entry]\nType=Application\nName=Wrayclast Exile\nComment=Path of Exile 2 price check\nExec={} tray\nIcon={APP_ID}\nTerminal=false\nCategories=Game;Utility;\nKeywords=poe2;price;trade;\n",
-        exe.display()
+        "[Desktop Entry]\nType=Application\nName=Wrayclast Exile\nComment=Path of Exile 2 price check\nExec={} tray\nIcon={}\nTerminal=false\nCategories=Game;Utility;\nKeywords=poe2;price;trade;\n",
+        exe.display(),
+        // a full path: a stale icon-theme.cache in the user's hicolor dir hides new icon names
+        icon.display()
     );
     let path = data.join(format!("applications/{APP_ID}.desktop"));
     if std::fs::read_to_string(&path).ok().as_deref() != Some(entry.as_str()) {
