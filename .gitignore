@@ -1,0 +1,6 @@
+/cli/target/
+/target/
+*.swp
+.DS_Store
+# Fontin is not redistributed; install it system-wide instead
+design/prototype/fonts/
