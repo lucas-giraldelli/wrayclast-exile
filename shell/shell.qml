@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Shapes
 import Quickshell
 import Quickshell.Wayland
 import "components"
@@ -9,8 +8,7 @@ import "services"
 // - the panel, a surface exactly the panel's size placed beside the item, so it
 //   takes clicks without any input mask (a full-screen surface with a mask kept
 //   handing the clicks to the game);
-// - a full-screen vignette behind it that takes no input at all, darkening the
-//   game away from the item and the panel.
+// - a full-screen dim behind it that takes no input at all.
 // Blur behind the panel comes from a compositor layer rule on "wrayclast".
 ShellRoot {
     id: shell
@@ -47,27 +45,10 @@ ShellRoot {
         // no input anywhere: every click goes to the game
         mask: Region {}
 
-        // clear around the item and the panel, darker towards the edges
-        Shape {
+        // the whole game darkened evenly; the panel sits above it, lit
+        Rectangle {
             anchors.fill: parent
-            ShapePath {
-                strokeWidth: -1
-                fillGradient: RadialGradient {
-                    centerX: (Pricer.cursorX + shell.panelX + Theme.width / 2) / 2
-                    centerY: Pricer.cursorY
-                    centerRadius: Math.max(shell.sw, shell.sh) * 0.6
-                    focalX: centerX
-                    focalY: centerY
-                    GradientStop { position: 0.0; color: "transparent" }
-                    GradientStop { position: 0.45; color: "transparent" }
-                    GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, Config.dim) }
-                }
-                startX: 0; startY: 0
-                PathLine { x: shell.sw; y: 0 }
-                PathLine { x: shell.sw; y: shell.sh }
-                PathLine { x: 0; y: shell.sh }
-                PathLine { x: 0; y: 0 }
-            }
+            color: Qt.rgba(0, 0, 0, Config.dim)
         }
     }
 
@@ -82,9 +63,12 @@ ShellRoot {
         color: "transparent"
         WlrLayershell.namespace: "wrayclast"
         WlrLayershell.layer: WlrLayer.Overlay
-        // the keyboard only after a click on the panel, so Esc closes it
-        // without the game losing its keys on open
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+        // The panel takes the keyboard while it is open. The game (Xwayland) holds
+        // a pointer constraint while it has keyboard focus, and the compositor
+        // routes every click to it until it loses that focus: with OnDemand the
+        // panel only got clicks after a workspace switch. Esc or the X gives the
+        // keyboard back to the game.
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
         PricePanel {
             id: panel

@@ -20,8 +20,8 @@ Singleton {
         tooltipHalfWidth: 320,
         // "instant" (merchant tabs, default), "all" or "ninja"
         source: "instant",
-        // how dark the game gets around the item while the panel is open (0 = off)
-        dim: 0.4,
+        // how dark the game gets while the panel is open (0 = off)
+        dim: 0.55,
         // output name to show the panel on (e.g. "DP-2"); empty = the focused one
         screen: ""
     })
