@@ -75,7 +75,8 @@ Rectangle {
             Txt {
                 Layout.fillWidth: true
                 elide: Text.ElideRight
-                text: Pricer.item ? ((Pricer.item.name ? Pricer.item.base_type + " · " : "") + "ilvl " + Pricer.item.item_level) : ""
+                // rares and uniques: base type under its own name; a magic item's name already holds the base
+                text: Pricer.item ? ((Pricer.item.name && (Pricer.item.rarity === "Rare" || Pricer.item.rarity === "Unique") ? Pricer.item.base_type + " · " : "") + "ilvl " + Pricer.item.item_level) : ""
                 color: Theme.muted
                 font.pixelSize: 15
             }

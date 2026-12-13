@@ -52,9 +52,26 @@ ShellRoot {
         }
     }
 
+    // The panel maps a moment after the dim: surfaces on the same layer stack in
+    // the order they appear, and the dim must sit under the panel, not over it.
+    property bool panelShown: false
+    Connections {
+        target: Pricer
+        function onOpenChanged() {
+            shell.panelShown = false;
+            if (Pricer.open)
+                showPanel.restart();
+        }
+    }
+    Timer {
+        id: showPanel
+        interval: 40
+        onTriggered: shell.panelShown = Pricer.open
+    }
+
     PanelWindow {
         screen: shell.screenObj
-        visible: Pricer.open
+        visible: shell.panelShown
         anchors { top: true; left: true }
         margins { left: shell.panelX; top: shell.panelY }
         implicitWidth: Theme.width

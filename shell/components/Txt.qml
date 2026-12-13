@@ -8,4 +8,6 @@ Text {
     font.pixelSize: 17
     color: Theme.text
     renderType: Text.NativeRendering
+    // Fontin's ligatures (ffi, fl...) have no small-caps glyphs: "Effigial" lost its "ffi"
+    font.features: ({ "liga": 0, "clig": 0 })
 }
