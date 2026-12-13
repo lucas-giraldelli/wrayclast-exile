@@ -69,7 +69,17 @@ end
 hl.bind(wrayclastHotkey(), hl.dsp.exec_cmd("/path/to/wrayclast-exile/scripts/price-check.sh"))
 ```
 
-On other compositors, set the same keys in their shortcut settings.
+On other compositors the tray binds it itself and follows config.json:
+
+- **Sway**: `swaymsg bindsym` at runtime.
+- **KDE Plasma and others with the GlobalShortcuts portal**: a portal shortcut
+  ("Price check the hovered item") under the app id
+  `io.github.lucas_giraldelli.WrayclastExile`, whose `.desktop` file and icon the
+  tray writes to `~/.local/share`. Where the portal can open the desktop's own
+  shortcut settings (portal version 2, e.g. Plasma), "Change hotkey..." opens
+  those instead of the overlay's panel. A portal shortcut is global: it also fires
+  outside the game.
+- **niri and others without either**: set the keys in their config.
 
 ## Compositors
 
