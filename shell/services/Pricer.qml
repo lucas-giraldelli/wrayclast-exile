@@ -1,0 +1,217 @@
+pragma Singleton
+
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import ".."
+
+// Runs the wrayclast CLI on the item text scripts/price-check.sh saved and
+// keeps what the panel shows: the parsed item, the mod rows with their
+// on/off state, the search result and the currency rates.
+//
+// Flow: `qs ipc call wrayclast check X Y` (cursor position) -> parse -> search
+// with the CLI's default selection -> the panel ticks what the CLI selected.
+// Clicking a row toggles it and searches again with an explicit --select.
+Singleton {
+    id: root
+
+    property bool open: false
+    property int cursorX: 0
+    property int cursorY: 0
+    property string source: Config.source   // instant | all | ninja
+
+    property var item: null
+    // [{ key, text, kind, tier, pseudo, on }] - key is the mod index or the pseudo id
+    property var rows: []
+    property var result: null
+    property var rates: null
+    property bool busy: false
+    property string error: ""
+
+    // listings converted to exalted, cheapest first
+    readonly property var listings: {
+        if (!result || !result.listings)
+            return [];
+        const out = [];
+        for (let i = 0; i < result.listings.length; i++) {
+            const l = result.listings[i];
+            out.push({
+                amount: l.price_amount,
+                currency: l.price_currency,
+                ex: toExalted(l.price_amount, l.price_currency),
+                instant: l.instant_buyout,
+                online: l.seller_status !== "offline" && l.seller_status !== "afk",
+                ilvl: l.item_level,
+                indexed: l.indexed
+            });
+        }
+        out.sort((a, b) => (a.ex === null ? 1e9 : a.ex) - (b.ex === null ? 1e9 : b.ex));
+        return out;
+    }
+    // the price shown big: the listing a third of the way up, so one
+    // underpriced outlier does not set it
+    readonly property var median: listings.length ? listings[Math.floor(listings.length / 3)].ex : null
+    readonly property bool solid: listings.length > 4 && result && result.total > 30
+
+    function toExalted(amount, currency) {
+        if (amount === null || amount === undefined)
+            return null;
+        if (currency === "exalted")
+            return amount;
+        if (!rates || !rates.rates || !rates.rates[currency])
+            return null;
+        return amount * rates.rates[currency].exalted;
+    }
+
+    function check(x, y) {
+        cursorX = x;
+        cursorY = y;
+        open = true;
+        item = null;
+        rows = [];
+        result = null;
+        error = "";
+        busy = true;
+        if (!rates)
+            ratesProc.running = true;
+        parseProc.running = true;
+    }
+
+    function close() {
+        open = false;
+    }
+
+    function toggle(key) {
+        const next = [];
+        for (let i = 0; i < rows.length; i++) {
+            const r = Object.assign({}, rows[i]);
+            if (r.key === key)
+                r.on = !r.on;
+            next.push(r);
+        }
+        rows = next;
+        search(true);
+    }
+
+    function setSource(s) {
+        source = s;
+        if (s !== "ninja")
+            search(true);
+    }
+
+    function search(explicit) {
+        if (!item)
+            return;
+        const args = ["search", "--league", Config.league];
+        if (source === "all")
+            args.push("--all-listings");
+        if (explicit) {
+            const keys = [];
+            for (let i = 0; i < rows.length; i++)
+                if (rows[i].on)
+                    keys.push(String(rows[i].key));
+            args.push("--select", keys.join(","));
+        }
+        busy = true;
+        searchProc.command = ["sh", "-c", "f=$1; shift; exec \"$@\" < \"$f\"", "sh", Config.itemFile, Config.cli].concat(args);
+        searchProc.selectionExplicit = explicit;
+        searchProc.running = true;
+    }
+
+    function buildRows(it) {
+        const out = [];
+        for (let i = 0; i < it.mods.length; i++) {
+            const m = it.mods[i];
+            if (!m.trade_id)
+                continue;
+            out.push({ key: m.index, text: m.text, kind: m.kind, tier: m.tier, pseudo: false, on: false });
+        }
+        for (let i = 0; i < it.pseudo.length; i++) {
+            const p = it.pseudo[i];
+            out.push({ key: p.trade_id.replace(/^pseudo\./, ""), text: p.text || p.stat_ref.replace("#", p.value), kind: "pseudo", tier: null, pseudo: true, on: false });
+        }
+        return out;
+    }
+
+    // tick the rows the CLI picked for its default search
+    function markSelected(selected) {
+        const next = [];
+        for (let i = 0; i < rows.length; i++) {
+            const r = Object.assign({}, rows[i]);
+            r.on = selected.some(s => (s.mod_index !== null && s.mod_index !== undefined) ? s.mod_index === r.key : s.trade_id.replace(/^pseudo\./, "") === r.key);
+            next.push(r);
+        }
+        rows = next;
+    }
+
+    Process {
+        id: parseProc
+        command: ["sh", "-c", "exec \"$1\" parse < \"$2\"", "sh", Config.cli, Config.itemFile]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    root.item = JSON.parse(text);
+                    root.rows = root.buildRows(root.item);
+                    root.search(false);
+                } catch (e) {
+                    root.busy = false;
+                    root.error = "Could not read this item";
+                }
+            }
+        }
+        stderr: StdioCollector {
+            onStreamFinished: if (text.trim())
+                console.warn("wrayclast parse:", text.trim())
+        }
+    }
+
+    Process {
+        id: searchProc
+        property bool selectionExplicit: false
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root.busy = false;
+                try {
+                    root.result = JSON.parse(text);
+                    if (!searchProc.selectionExplicit)
+                        root.markSelected(root.result.selected || []);
+                } catch (e) {
+                    root.result = null;
+                }
+            }
+        }
+        stderr: StdioCollector {
+            onStreamFinished: {
+                const t = text.trim();
+                if (t) {
+                    console.warn("wrayclast search:", t);
+                    root.error = t.split("\n").pop();
+                }
+            }
+        }
+    }
+
+    Process {
+        id: ratesProc
+        command: [Config.cli, "rates", "--league", Config.league]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    root.rates = JSON.parse(text);
+                } catch (e) {
+                    root.rates = null;
+                }
+            }
+        }
+    }
+
+    IpcHandler {
+        target: "wrayclast"
+        function check(x: int, y: int): void {
+            root.check(x, y);
+        }
+        function close(): void {
+            root.close();
+        }
+    }
+}
