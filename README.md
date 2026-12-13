@@ -1,11 +1,12 @@
 # Wrayclast Exile
 
-A Path of Exile 2 price-check overlay for Linux (Hyprland), meant to replace
-Exiled Exchange 2 without Electron.
+A native Wayland price-check overlay for Path of Exile 2 on Hyprland: hover an item,
+press Ctrl+D, and the panel opens beside the game's tooltip with the instant-buyout price.
 
 - `cli/`: `wrayclast`, a Rust CLI that parses the item text the game copies with Ctrl+C
   (or the advanced Ctrl+Alt+C) and queries the official trade2 API.
-- `shell/`: the Quickshell (QML) layer-shell overlay. Not written yet.
+- `shell/`: the Quickshell (QML) layer-shell overlay.
+- `scripts/price-check.sh`: the Ctrl+D hotkey; copies the hovered item and opens the panel.
 - `data/`: stat translations and base items from Exiled Exchange 2, embedded into the binary.
 - `design/prototype/`: the approved HTML mockup of the overlay. It uses the Fontin fonts
   installed on the system.
