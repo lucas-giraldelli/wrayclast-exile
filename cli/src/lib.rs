@@ -4,5 +4,6 @@ pub mod data;
 pub mod item;
 pub mod pseudo;
 pub mod stats;
+pub mod trade;
 
 pub use item::{parse_item, Item, Modifier};

@@ -1,7 +1,9 @@
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use std::io::Read;
-use wrayclast::parse_item;
+use wrayclast::{parse_item, trade};
+
+const DEFAULT_LEAGUE: &str = "Conquerors of Wraeclast";
 
 #[derive(Parser)]
 #[command(name = "wrayclast", version, about = "Path of Exile 2 price checker")]
@@ -14,6 +16,23 @@ struct Cli {
 enum Command {
     /// Parse item text from stdin and print it as JSON.
     Parse,
+    /// Search the official trade site for items like the one on stdin.
+    Search {
+        #[arg(long, default_value = DEFAULT_LEAGUE)]
+        league: String,
+        /// Include listings without instant buyout (status "available").
+        #[arg(long)]
+        all_listings: bool,
+        /// Comma list of mod indexes and/or pseudo ids (e.g. "0,3,pseudo_total_life").
+        #[arg(long)]
+        select: Option<String>,
+        /// How many listings to fetch (the API returns 10 per fetch call).
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+        /// Print the query without sending it.
+        #[arg(long)]
+        dry_run: bool,
+    },
 }
 
 fn read_stdin() -> Result<String> {
@@ -32,5 +51,21 @@ fn print<T: serde::Serialize>(v: &T) -> Result<()> {
 fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Parse => print(&parse_item(&read_stdin()?)?),
+        Command::Search {
+            league,
+            all_listings,
+            select,
+            limit,
+            dry_run,
+        } => {
+            let item = parse_item(&read_stdin()?)?;
+            let selectors = select.as_deref().map(trade::parse_selectors).transpose()?;
+            let stats = trade::select_stats(&item, selectors.as_deref())?;
+            let body = trade::build_query(&item, &stats, all_listings)?;
+            if dry_run {
+                return print(&serde_json::json!({ "selected": stats, "query": body }));
+            }
+            print(&trade::search(&league, body, stats, limit)?)
+        }
     }
 }
