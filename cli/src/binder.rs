@@ -117,7 +117,8 @@ pub const APP_ID: &str = "io.github.lucas_giraldelli.WrayclastExile";
 
 /// The portal looks the app id up as a .desktop file (and the desktop shows its
 /// name and icon in its shortcut settings): write both under ~/.local/share.
-fn install_desktop_entry() {
+/// Desktop entry (launchers list it; portals also need it to know the app id) and icon.
+pub fn install_desktop_entry() {
     let data = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share"));
@@ -130,7 +131,7 @@ fn install_desktop_entry() {
     }
     let exe = std::env::current_exe().unwrap_or_default();
     let entry = format!(
-        "[Desktop Entry]\nType=Application\nName=Wrayclast Exile\nComment=Path of Exile 2 price check\nExec={} tray\nIcon={APP_ID}\nNoDisplay=true\nTerminal=false\n",
+        "[Desktop Entry]\nType=Application\nName=Wrayclast Exile\nComment=Path of Exile 2 price check\nExec={} tray\nIcon={APP_ID}\nTerminal=false\nCategories=Game;Utility;\nKeywords=poe2;price;trade;\n",
         exe.display()
     );
     let path = data.join(format!("applications/{APP_ID}.desktop"));
@@ -145,7 +146,6 @@ fn install_desktop_entry() {
 /// Portals since 1.19 want an unsandboxed app to say who it is before any call.
 /// Older ones have no registry: the error is ignored.
 async fn register() {
-    install_desktop_entry();
     let Ok(id) = ashpd::AppID::try_from(APP_ID) else {
         return;
     };

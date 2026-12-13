@@ -174,8 +174,41 @@ impl ksni::Tray for Tray {
     }
 }
 
+/// Hold an exclusive lock for the process lifetime; None when another tray has it.
+fn single_instance() -> Option<std::fs::File> {
+    let dir = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir)
+        .join("wrayclast");
+    let _ = std::fs::create_dir_all(&dir);
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(dir.join("tray.lock"))
+        .ok()?;
+    file.try_lock().ok()?;
+    Some(file)
+}
+
+/// Start the overlay unless it already runs (`-n` refuses a duplicate).
+fn start_overlay(shell_dir: &std::path::Path) {
+    let _ = Command::new("qs").arg("-p").arg(shell_dir).args(["-n", "-d"]).status();
+}
+
 /// Run the tray until quit. `shell_dir` is the overlay's Quickshell config.
 pub fn run(shell_dir: PathBuf) -> Result<()> {
+    // one tray per session: a second launch (from a launcher, or autostart twice) just
+    // makes sure the overlay is up and leaves
+    let _lock = match single_instance() {
+        Some(lock) => lock,
+        None => {
+            start_overlay(&shell_dir);
+            return Ok(());
+        }
+    };
+    binder::install_desktop_entry();
+    start_overlay(&shell_dir);
     let kind = binder::detect();
     let configure = Arc::new(AtomicBool::new(false));
     let script = shell_dir.join("../scripts/price-check.sh");
@@ -186,6 +219,9 @@ pub fn run(shell_dir: PathBuf) -> Result<()> {
         desktop_settings: kind == binder::Kind::Portal && binder::portal_can_configure(),
         configure: configure.clone(),
     }
+    // at login the tray can start before the bar's StatusNotifier watcher: register
+    // once it shows up instead of failing
+    .assume_sni_available(true)
     .spawn()
     .map_err(|e| anyhow!("starting the tray (is a StatusNotifier host running?): {e}"))?;
     let h = handle.clone();

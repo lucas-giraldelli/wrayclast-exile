@@ -51,6 +51,10 @@ This project is not affiliated with Grinding Gear Games.
 
 ## Tray and hotkey
 
+The tray installs a "Wrayclast Exile" launcher entry, so app launchers can start
+it; it also starts the overlay when it is not running, and a second launch only
+does that. It waits for the bar's tray host, so it can start before the bar.
+
 `wrayclast tray` puts an icon in the system tray (StatusNotifierItem). Its menu
 shows the price-check hotkey and has "Change hotkey...", which opens a panel that
 takes the next key combination (a letter or digit with Ctrl, Alt or Shift, or an
