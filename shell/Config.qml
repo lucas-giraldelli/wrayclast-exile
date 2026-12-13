@@ -20,6 +20,8 @@ Singleton {
         tooltipHalfWidth: 320,
         // "instant" (merchant tabs, default), "all" or "ninja"
         source: "instant",
+        // how dark the game gets around the item while the panel is open (0 = off)
+        dim: 0.4,
         // output name to show the panel on (e.g. "DP-2"); empty = the focused one
         screen: ""
     })
@@ -39,6 +41,7 @@ Singleton {
     readonly property string itemFile: data.itemFile
     readonly property int tooltipHalfWidth: data.tooltipHalfWidth
     readonly property string source: data.source
+    readonly property real dim: data.dim
     readonly property string screen: data.screen
 
     FileView {
