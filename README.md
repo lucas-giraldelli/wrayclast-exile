@@ -1,0 +1,49 @@
+# Wrayclast Exile
+
+A Path of Exile 2 price-check overlay for Linux (Hyprland), meant to replace
+Exiled Exchange 2 without Electron.
+
+- `cli/`: `wrayclast`, a Rust CLI that parses the item text the game copies with Ctrl+C
+  (or the advanced Ctrl+Alt+C) and queries the official trade2 API.
+- `shell/`: the Quickshell (QML) layer-shell overlay. Not written yet.
+- `data/`: stat translations and base items from Exiled Exchange 2, embedded into the binary.
+- `design/prototype/`: the approved HTML mockup of the overlay. It uses the Fontin fonts
+  installed on the system.
+
+## CLI
+
+```sh
+cd cli
+cargo build --release
+
+# Parse an item (JSON: base type, category, properties, mods with trade ids, pseudo totals)
+wl-paste | ./target/release/wrayclast parse
+
+# Search the trade site (instant buyout only by default)
+wl-paste | ./target/release/wrayclast search --league "Conquerors of Wraeclast"
+wl-paste | ./target/release/wrayclast search --all-listings --select 0,3,pseudo_total_life
+wl-paste | ./target/release/wrayclast search --dry-run   # print the query only
+
+# Currency rates to Exalted Orbs from poe.ninja, cached 30 minutes
+./target/release/wrayclast rates
+```
+
+`search` selects by default the pseudo totals the item has (total elemental and chaos
+resistance, life, mana, all attributes) plus explicit mods of tier 1 or 2 when the advanced
+copy shows tiers. Each selected stat searches for at least 90% of the item's value. Mod indexes
+for `--select` are the `index` fields printed by `parse`.
+
+The CLI respects the trade API rate limits: when a limit is reached or a 429 arrives, it stops
+and says how many seconds to wait, and remembers that across runs
+(`$XDG_CACHE_HOME/wrayclast/trade-blocked-until`).
+
+Tests: `cargo test` in `cli/`.
+
+## Credits
+
+The stat and item data, and the stat-matching and pseudo-stat rules ported to Rust, come from
+[Exiled Exchange 2](https://github.com/Kvan7/Exiled-Exchange-2) and
+[Awakened PoE Trade](https://github.com/SnosMe/awakened-poe-trade), both MIT licensed.
+See `THIRD_PARTY.md`.
+
+This project is not affiliated with Grinding Gear Games.
