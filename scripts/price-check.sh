@@ -66,3 +66,13 @@ fi
 [ -n "$text" ] || exit 0
 printf '%s\n' "$text" > "$dir/item.txt"
 qs ipc -p "$shell_dir" call wrayclast check "$cx" "$cy"
+
+# Hyprland does not hand the pointer to a layer surface that appears under an
+# idle cursor while the game holds it: the panel took no clicks until the
+# pointer focus was recomputed (switching workspaces did it). Nudging the cursor
+# once the panel is mapped makes the compositor look again.
+if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && have hyprctl; then
+    sleep 0.15
+    hyprctl dispatch "hl.dsp.cursor.move({ x = $((cx + 1)), y = $cy })" >/dev/null
+    hyprctl dispatch "hl.dsp.cursor.move({ x = $cx, y = $cy })" >/dev/null
+fi
