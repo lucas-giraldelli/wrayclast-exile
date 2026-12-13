@@ -33,10 +33,13 @@ ShellRoot {
             // beside the game's tooltip: to the left of it when the item is on
             // the right half of the screen (inventory), to the right otherwise (stash)
             readonly property bool leftSide: Pricer.cursorX > window.width / 2
-            x: leftSide
-                ? Math.max(8, Pricer.cursorX - Config.tooltipHalfWidth - 14 - width)
-                : Math.min(window.width - width - 8, Pricer.cursorX + Config.tooltipHalfWidth + 14)
-            y: Math.max(8, Math.min(window.height - height - 8, Pricer.cursorY - 160))
+            readonly property real autoX: leftSide
+                ? Pricer.cursorX - Config.tooltipHalfWidth - 14 - width
+                : Pricer.cursorX + Config.tooltipHalfWidth + 14
+            readonly property real autoY: Pricer.cursorY - 160
+            // the user's drag offset on top, kept on screen
+            x: Math.max(8, Math.min(window.width - width - 8, autoX + Pricer.dragX))
+            y: Math.max(8, Math.min(window.height - height - 8, autoY + Pricer.dragY))
 
             focus: true
             Keys.onEscapePressed: Pricer.close()

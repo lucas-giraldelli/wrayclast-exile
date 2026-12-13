@@ -28,6 +28,19 @@ Singleton {
     property bool busy: false
     property string error: ""
 
+    // where the user dragged the panel, as an offset from its automatic spot
+    // beside the tooltip; kept across checks and restarts (offset.json)
+    property real dragX: 0
+    property real dragY: 0
+    function saveOffset() {
+        offsetFile.setText(JSON.stringify({ x: Math.round(dragX), y: Math.round(dragY) }));
+    }
+    function resetOffset() {
+        dragX = 0;
+        dragY = 0;
+        saveOffset();
+    }
+
     // listings converted to exalted, cheapest first
     readonly property var listings: {
         if (!result || !result.listings)
@@ -202,6 +215,19 @@ Singleton {
                     root.rates = null;
                 }
             }
+        }
+    }
+
+    FileView {
+        id: offsetFile
+        path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/wrayclast/offset.json"
+        atomicWrites: true
+        onLoaded: {
+            try {
+                const o = JSON.parse(text());
+                root.dragX = o.x || 0;
+                root.dragY = o.y || 0;
+            } catch (e) {}
         }
     }
 
