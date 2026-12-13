@@ -56,6 +56,7 @@ wlr-layer-shell: Hyprland, KDE Plasma (KWin), Sway, niri, river, Wayfire, COSMIC
 GNOME (Mutter) has no layer-shell and is not supported.
 
 Bind `scripts/price-check.sh` to Ctrl+D in your compositor. On Hyprland it uses
-`hyprctl` to send Ctrl+Alt+C to the game and read the cursor; elsewhere it reaches
-the game through X11 (PoE2 runs under Xwayland) with `xdotool`, or sends the keys
-with `ydotool`. Tested on Hyprland.
+`hyprctl` to send Ctrl+Alt+C to the game and read the cursor. On other Wayland
+compositors the CLI does it (`wrayclast cursor`, `wrayclast copy-item`): the game
+runs under Xwayland in every Wayland session, so it is reached through Xwayland's
+XTEST with no compositor tool. `ydotool` is the last resort. Tested on Hyprland.

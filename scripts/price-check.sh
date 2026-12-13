@@ -7,39 +7,61 @@
 # 3. Tell the shell to open the panel at the cursor.
 # The clipboard is restored afterwards so the hotkey does not eat what was there.
 #
-# Works on any compositor with layer-shell. Hyprland is used directly when it is
-# running; elsewhere the game is reached through X11, since PoE2 runs under
-# Xwayland: xdotool sends the keys and reads the pointer (or ydotool sends them).
+# Works on any compositor with layer-shell (KDE, Sway, niri, Hyprland...). The
+# game runs under Xwayland, so the CLI reads the pointer and presses the keys
+# through X11 (XTEST), with no compositor tool needed. On Hyprland, hyprctl is
+# used instead (WRAYCLAST_BACKEND=x11 forces the portable path anywhere).
 set -u
 
 dir="${XDG_RUNTIME_DIR:-/tmp}/wrayclast"
 mkdir -p "$dir"
-shell_dir="$(cd "$(dirname "$0")/../shell" && pwd)"
+root="$(cd "$(dirname "$0")/.." && pwd)"
+shell_dir="$root/shell"
 have() { command -v "$1" >/dev/null 2>&1; }
 
-cursor() {
+# the CLI: $WRAYCLAST_CLI, the "cli" set in the config, a local build, or PATH
+config="${XDG_CONFIG_HOME:-$HOME/.config}/wrayclast/config.json"
+cli="${WRAYCLAST_CLI:-}"
+if [ -z "$cli" ] && [ -f "$config" ]; then
+    cli="$(sed -n 's/.*"cli"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$config" | head -n1)"
+fi
+if [ -z "$cli" ] && [ -x "$root/cli/target/release/wrayclast" ]; then
+    cli="$root/cli/target/release/wrayclast"
+fi
+cli="${cli:-wrayclast}"
+
+backend="${WRAYCLAST_BACKEND:-}"
+if [ -z "$backend" ]; then
     if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && have hyprctl; then
-        hyprctl cursorpos | tr -d ','
-    elif have xdotool; then
-        # the pointer is over the game, an X11 window, so X knows where it is
-        eval "$(xdotool getmouselocation --shell)" && echo "$X $Y"
+        backend=hyprland
     else
-        echo "0 0"
+        backend=x11
     fi
+fi
+
+cursor() {
+    case "$backend" in
+        hyprland) hyprctl cursorpos | tr -d ',' ;;
+        *) "$cli" cursor 2>/dev/null || echo "0 0" ;;
+    esac
 }
 
 copy_item() {
-    if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && have hyprctl; then
-        hyprctl dispatch 'hl.dsp.send_shortcut({ mods = "CTRL ALT", key = "C" })' >/dev/null
-    elif have xdotool; then
-        xdotool key --clearmodifiers ctrl+alt+c
-    elif have ydotool; then
-        # 29 = left Ctrl, 56 = left Alt, 46 = C (Linux input event codes)
-        ydotool key 29:1 56:1 46:1 46:0 56:0 29:0
-    else
-        echo "price-check: need hyprctl, xdotool or ydotool to send Ctrl+Alt+C" >&2
-        exit 1
-    fi
+    case "$backend" in
+        hyprland)
+            hyprctl dispatch 'hl.dsp.send_shortcut({ mods = "CTRL ALT", key = "C" })' >/dev/null
+            ;;
+        *)
+            "$cli" copy-item && return
+            if have ydotool; then
+                # 29 = left Ctrl, 56 = left Alt, 46 = C (Linux input event codes)
+                ydotool key 29:1 56:1 46:1 46:0 56:0 29:0
+            else
+                echo "price-check: could not send Ctrl+Alt+C to the game" >&2
+                exit 1
+            fi
+            ;;
+    esac
 }
 
 before="$(wl-paste -n 2>/dev/null || true)"
@@ -71,7 +93,7 @@ qs ipc -p "$shell_dir" call wrayclast check "$cx" "$cy"
 # idle cursor while the game holds it: the panel took no clicks until the
 # pointer focus was recomputed (switching workspaces did it). Nudging the cursor
 # once the panel is mapped makes the compositor look again.
-if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && have hyprctl; then
+if [ "$backend" = hyprland ]; then
     sleep 0.15
     hyprctl dispatch "hl.dsp.cursor.move({ x = $((cx + 1)), y = $cy })" >/dev/null
     hyprctl dispatch "hl.dsp.cursor.move({ x = $cx, y = $cy })" >/dev/null
