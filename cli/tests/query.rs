@@ -66,9 +66,22 @@ fn crossbow_default_selects_top_tiers() {
     let item = fixture("rare_crossbow_all_kinds_advanced.txt");
     let stats = select_stats(&item, None).unwrap();
     let idx: Vec<usize> = stats.iter().filter_map(|s| s.mod_index).collect();
-    assert_eq!(idx, vec![5, 7, 8, 10]);
+    // A weapon is searched by total DPS: added lightning (5) and attack speed (10)
+    // are already in it; mana leech (8) is local but not damage, so it stays.
+    assert_eq!(stats[0].trade_id, "weapon.dps");
+    assert_eq!(stats[0].min, Some(500.0)); // 555.7 - 10%
+    assert_eq!(idx, vec![7, 8]);
+    let body = build_query(&item, &stats, false).unwrap();
+    assert_eq!(body["query"]["filters"]["equipment_filters"]["filters"]["dps"]["min"], 500.0);
+    assert!(body["query"]["stats"][0]["filters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|f| !f["id"].as_str().unwrap().starts_with("weapon.")));
+
     // Ranges clamp the minimum: 141.5 - 10% = 127.35 -> 127, above the range minimum 120.
-    assert_eq!(stats[0].min, Some(127.0));
+    let explicit = select_stats(&item, Some(&parse_selectors("5").unwrap())).unwrap();
+    assert_eq!(explicit[0].min, Some(127.0));
 }
 
 // Catches: uniques searched by name and type without the nonunique rarity filter.

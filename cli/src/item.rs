@@ -18,6 +18,15 @@ pub struct Property {
     pub numbers: Vec<f64>,
 }
 
+/// A weapon's damage per second, as the trade site's equipment filters name it.
+#[derive(Debug, Clone, Serialize)]
+pub struct WeaponDps {
+    /// `dps`, `pdps` or `edps`.
+    pub id: String,
+    pub label: String,
+    pub value: f64,
+}
+
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct Requirements {
     pub level: Option<u32>,
@@ -76,6 +85,8 @@ pub struct Item {
     pub note: Option<String>,
     pub mods: Vec<Modifier>,
     pub pseudo: Vec<Pseudo>,
+    /// Physical, elemental and total DPS; empty for anything but a weapon.
+    pub dps: Vec<WeaponDps>,
     pub unparsed: Vec<String>,
 }
 
@@ -482,6 +493,7 @@ pub fn parse_item(text: &str) -> Result<Item> {
         m.index = i;
     }
     item.pseudo = compute_pseudos(&item.mods);
+    item.dps = weapon_dps(&item.properties);
     Ok(item)
 }
 
@@ -547,4 +559,44 @@ fn to_modifier(text: String, kind: &str, header: Option<&Header>, p: ParsedStat)
         trade_option: p.stat.trade.option,
         dp,
     }
+}
+
+/// DPS from the weapon's displayed damage lines, which already include its quality
+/// and local mods: the average of each `min-max` times attacks per second.
+pub fn weapon_dps(props: &[Property]) -> Vec<WeaponDps> {
+    let aps = match props.iter().find(|p| p.name == "Attacks per Second") {
+        Some(p) => match p.numbers.first() {
+            Some(&v) if v > 0.0 => v,
+            _ => return Vec::new(),
+        },
+        None => return Vec::new(),
+    };
+    // a line may hold several ranges ("Elemental Damage: 5-10, 3-40")
+    let avg = |p: &Property| -> f64 {
+        p.numbers.chunks(2).filter(|c| c.len() == 2).map(|c| (c[0] + c[1]) / 2.0).sum()
+    };
+    let mut phys = 0.0;
+    let mut ele = 0.0;
+    let mut chaos = 0.0;
+    for p in props {
+        match p.name.as_str() {
+            "Physical Damage" => phys += avg(p),
+            "Fire Damage" | "Cold Damage" | "Lightning Damage" | "Elemental Damage" => ele += avg(p),
+            "Chaos Damage" => chaos += avg(p),
+            _ => {}
+        }
+    }
+    let round = |v: f64| (v * aps * 10.0).round() / 10.0;
+    let mut out = Vec::new();
+    let mut push = |id: &str, label: &str, v: f64| {
+        if v > 0.0 {
+            out.push(WeaponDps { id: id.into(), label: label.into(), value: round(v) });
+        }
+    };
+    push("pdps", "Physical DPS", phys);
+    push("edps", "Elemental DPS", ele);
+    if phys + ele + chaos > 0.0 {
+        push("dps", "Total DPS", phys + ele + chaos);
+    }
+    out
 }

@@ -28,10 +28,12 @@ pub struct SelectedStat {
     pub option: Option<f64>,
 }
 
-/// One selection token from `--select`: a mod index or a pseudo id.
+/// One selection token from `--select`: a mod index, a pseudo id, or a weapon
+/// DPS (`dps`, `pdps`, `edps`).
 pub enum Selector {
     Mod(usize),
     Pseudo(String),
+    Dps(String),
 }
 
 pub fn parse_selectors(s: &str) -> Result<Vec<Selector>> {
@@ -40,6 +42,7 @@ pub fn parse_selectors(s: &str) -> Result<Vec<Selector>> {
         .filter(|t| !t.is_empty())
         .map(|t| match t.parse::<usize>() {
             Ok(n) => Ok(Selector::Mod(n)),
+            Err(_) if matches!(t, "dps" | "pdps" | "edps") => Ok(Selector::Dps(t.to_string())),
             Err(_) if t.starts_with("pseudo") => {
                 let id = if t.starts_with("pseudo.") {
                     t.to_string()
@@ -49,7 +52,7 @@ pub fn parse_selectors(s: &str) -> Result<Vec<Selector>> {
                 Ok(Selector::Pseudo(id))
             }
             Err(_) => Err(anyhow!(
-                "invalid selector {t:?}: use a mod index or a pseudo id"
+                "invalid selector {t:?}: use a mod index, a pseudo id, dps, pdps or edps"
             )),
         })
         .collect()
@@ -158,16 +161,43 @@ pub fn select_stats(item: &Item, selectors: Option<&[Selector]>) -> Result<Vec<S
         Ok(())
     };
 
+    // weapon DPS goes to the equipment filters, under a "weapon." id
+    let push_dps = |out: &mut Vec<SelectedStat>, id: &str| -> Result<()> {
+        let d = item
+            .dps
+            .iter()
+            .find(|d| d.id == id)
+            .ok_or_else(|| anyhow!("{id} does not apply to this item"))?;
+        let (min, max) = bounds_for(d.value, 1, false, None);
+        out.push(SelectedStat {
+            mod_index: None,
+            trade_id: format!("weapon.{}", d.id),
+            text: format!("{} {}", d.value, d.label),
+            value: Some(d.value),
+            min,
+            max,
+            option: None,
+        });
+        Ok(())
+    };
+
     match selectors {
         Some(sel) => {
             for s in sel {
                 match s {
                     Selector::Mod(i) => push_mod(&mut out, *i)?,
                     Selector::Pseudo(id) => push_pseudo(&mut out, id)?,
+                    Selector::Dps(id) => push_dps(&mut out, id)?,
                 }
             }
         }
         None => {
+            // a weapon is priced by its damage first; its local damage mods
+            // only make up that number, so they are left out
+            let weapon = item.dps.iter().any(|d| d.id == "dps");
+            if weapon {
+                push_dps(&mut out, "dps")?;
+            }
             for p in &item.pseudo {
                 if DEFAULT_PSEUDOS.contains(&p.trade_id.as_str()) {
                     push_pseudo(&mut out, &p.trade_id)?;
@@ -179,13 +209,27 @@ pub fn select_stats(item: &Item, selectors: Option<&[Selector]>) -> Result<Vec<S
                     m.kind.as_str(),
                     "explicit" | "fractured" | "desecrated" | "crafted"
                 );
-                if good_tier && explicit && m.trade_id.is_some() && !feeds_pseudo(&m.stat_ref) {
+                let local_damage = weapon && m.stat_id.as_deref().is_some_and(feeds_dps);
+                if good_tier
+                    && explicit
+                    && !local_damage
+                    && m.trade_id.is_some()
+                    && !feeds_pseudo(&m.stat_ref)
+                {
                     push_mod(&mut out, m.index)?;
                 }
             }
         }
     }
     Ok(out)
+}
+
+/// Local weapon mods whose effect is already in the weapon's DPS: added damage,
+/// increased physical damage, attack speed.
+fn feeds_dps(stat_id: &str) -> bool {
+    stat_id.starts_with("local_minimum_added_")
+        || stat_id.starts_with("local_maximum_added_")
+        || matches!(stat_id, "local_physical_damage_+%" | "local_attack_speed_+%")
 }
 
 /// Build the trade2 search body.
@@ -214,8 +258,20 @@ pub fn build_query(item: &Item, stats: &[SelectedStat], all_listings: bool) -> R
                 json!({ "filters": { "rarity": { "option": "nonunique" } } });
         }
     }
+    let mut equipment = serde_json::Map::new();
+    for s in stats.iter().filter(|s| s.trade_id.starts_with("weapon.")) {
+        let mut value = serde_json::Map::new();
+        if let Some(m) = s.min {
+            value.insert("min".into(), json!(m));
+        }
+        equipment.insert(s.trade_id["weapon.".len()..].to_string(), Value::Object(value));
+    }
+    if !equipment.is_empty() {
+        query["filters"]["equipment_filters"] = json!({ "filters": equipment });
+    }
     let filters: Vec<Value> = stats
         .iter()
+        .filter(|s| !s.trade_id.starts_with("weapon."))
         .map(|s| {
             let mut value = serde_json::Map::new();
             if let Some(o) = s.option {

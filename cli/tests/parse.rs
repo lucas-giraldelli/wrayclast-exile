@@ -133,6 +133,12 @@ fn rare_bow_advanced_copy() {
     assert_eq!(radius.affix.as_deref(), Some("suffix"));
     assert_eq!(radius.tier, Some(1));
     assert_eq!(radius.name.as_deref(), Some("of Radiance"));
+
+    // Catches: DPS that drops the second and third ranges of a combined
+    // "Elemental Damage" line, or forgets attacks per second.
+    let dps: Vec<(&str, f64)> = item.dps.iter().map(|d| (d.id.as_str(), d.value)).collect();
+    // (36+61)/2 * 1.2; (27+36 + 9+13 + 5+82)/2 * 1.2; their sum
+    assert_eq!(dps, vec![("pdps", 58.2), ("edps", 103.2), ("dps", 161.4)]);
 }
 
 // Catches: implicit kind from the advanced header and the elemental pseudo multipliers
