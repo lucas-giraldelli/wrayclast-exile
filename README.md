@@ -1,6 +1,6 @@
 # Wrayclast Exile
 
-A native Wayland price-check overlay for Path of Exile 2 on Hyprland: hover an item,
+A native Wayland price-check overlay for Path of Exile 2: hover an item,
 press Ctrl+D, and the panel opens beside the game's tooltip with the instant-buyout price.
 
 - `cli/`: `wrayclast`, a Rust CLI that parses the item text the game copies with Ctrl+C
@@ -48,3 +48,14 @@ The stat and item data, and the stat-matching and pseudo-stat rules ported to Ru
 See `THIRD_PARTY.md`.
 
 This project is not affiliated with Grinding Gear Games.
+
+## Compositors
+
+The panel is a layer-shell surface, so it runs on any compositor that implements
+wlr-layer-shell: Hyprland, KDE Plasma (KWin), Sway, niri, river, Wayfire, COSMIC.
+GNOME (Mutter) has no layer-shell and is not supported.
+
+Bind `scripts/price-check.sh` to Ctrl+D in your compositor. On Hyprland it uses
+`hyprctl` to send Ctrl+Alt+C to the game and read the cursor; elsewhere it reaches
+the game through X11 (PoE2 runs under Xwayland) with `xdotool`, or sends the keys
+with `ydotool`. Tested on Hyprland.
