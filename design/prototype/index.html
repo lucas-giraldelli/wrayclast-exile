@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PoE2 price check — prototype</title>
+<style>
+  @font-face { font-family: "Fontin SmallCaps"; src: local("Fontin SmallCaps"), local("Fontin-SmallCaps"), url(fonts/Fontin-SmallCaps.ttf); }
+  @font-face { font-family: "Fontin"; src: local("Fontin Regular"), local("Fontin-Regular"), url(fonts/Fontin-Regular.ttf); }
+  @font-face { font-family: "Fontin"; src: local("Fontin Bold"), local("Fontin-Bold"), url(fonts/Fontin-Bold.ttf); font-weight: bold; }
+  :root {
+    --bg: rgba(12, 10, 8, 0.94);
+    --bg-row: rgba(255, 240, 210, 0.035);
+    --line: #3b3125;
+    --edge: #6a6259;
+    --magic-off: #7b7aab;
+    --min-off: #79746f;
+    --gold: #c8a96a;
+    --gold-dim: #8a7550;
+    --text: #d8cfc0;
+    --muted: #8d8373;
+    --magic: #8a8aff;
+    --good: #7fc77f;
+    --warn: #d9a54a;
+    --pseudo: #6fb3c9;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden;
+    font-family: "Fontin SmallCaps", Georgia, serif; color: var(--text); }
+
+  /* 2560x1440 stage scaled to the window, so positions match the real screen */
+  #stage { position: absolute; left: 0; top: 0; width: 2560px; height: 1440px;
+    background: url(game.jpg) 0 0 / 2560px 1440px; transform-origin: 0 0; }
+
+  /* proto controls, outside the "game" */
+  #proto { position: fixed; right: 12px; top: 12px; z-index: 10; display: flex; gap: 6px;
+    font: 13px system-ui, sans-serif; background: rgba(0,0,0,.75); padding: 8px 10px;
+    border-radius: 8px; border: 1px solid #333; align-items: center; }
+  #proto button { font: inherit; background: #222; color: #ddd; border: 1px solid #444;
+    border-radius: 5px; padding: 4px 9px; cursor: pointer; }
+  #proto button.on { background: #6b5630; border-color: var(--gold); color: #fff; }
+  #proto span { color: #999; margin-right: 4px; }
+
+  /* the panel */
+  .pc { position: absolute; width: 470px; background: var(--bg); border: 1px solid var(--edge);
+    backdrop-filter: blur(16px) saturate(.6);
+    box-shadow: 0 0 0 1px #000, 0 12px 40px rgba(0,0,0,.7); font-size: 17px; }
+  .pc::before { content: ""; position: absolute; inset: 3px; border: 1px solid rgba(200,169,106,.12);
+    pointer-events: none; }
+
+  .hd { display: flex; align-items: baseline; gap: 10px; padding: 10px 14px 8px;
+    border-bottom: 1px solid var(--line); background: linear-gradient(#1c160f, transparent); }
+  .hd .name { color: var(--gold); font-size: 19px; letter-spacing: .3px; }
+  .hd .base { color: var(--muted); font-size: 15px; }
+  .hd .x { margin-left: auto; color: var(--muted); cursor: pointer; font: 18px system-ui; }
+
+  .price { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; padding: 12px 14px;
+    border-bottom: 1px solid var(--line); align-items: center; }
+  .price .big { font-size: 34px; color: #fff; line-height: 1; white-space: nowrap; }
+  .price .big small { font-size: 17px; color: var(--muted); margin-left: 6px; }
+  .price .sub { grid-column: 1 / -1; color: var(--muted); font-size: 15px; }
+  .price .sub b { color: var(--text); font-weight: normal; }
+  .hist { display: flex; align-items: flex-end; gap: 2px; height: 36px; justify-self: end; }
+  .hist i { width: 7px; background: var(--gold-dim); opacity: .8; }
+  .hist i.me { background: var(--gold); opacity: 1; }
+  .conf { font-size: 13px; font-family: Fontin, Georgia, serif; padding: 1px 7px; border: 1px solid; border-radius: 3px; }
+  .conf.hi { color: var(--good); } .conf.lo { color: var(--warn); }
+
+  .mods { padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .mod { display: grid; grid-template-columns: 18px 1fr auto auto; gap: 10px; align-items: center;
+    padding: 5px 14px; cursor: pointer; }
+  .mod:hover { background: var(--bg-row); }
+  .mod .ck { width: 16px; height: 16px; border: 1px solid var(--gold-dim); display: grid;
+    place-items: center; font: 12px system-ui; color: #000; }
+  .mod.on .ck { background: var(--gold); border-color: var(--gold); }
+  .mod .t { color: var(--magic); }
+  .mod.off .t { color: var(--magic-off); }
+  .mod .t.pseudo { color: var(--pseudo); }
+  .tag { font: 12px Fontin, Georgia, serif; padding: 1px 5px; border-radius: 3px; border: 1px solid var(--line);
+    color: var(--muted); white-space: nowrap; }
+  .tag.t1 { color: #ffd27a; border-color: #6b5630; }
+  .min { width: 54px; background: #000; border: 1px solid var(--line); color: var(--text);
+    font: 15px Fontin, Georgia, serif; text-align: right; padding: 2px 6px; }
+  .mod.off .min { color: var(--min-off); }
+  .sep { color: var(--muted); font-size: 12px; padding: 6px 14px 2px; letter-spacing: 1px; }
+
+  .ls { max-height: 340px; overflow: auto; }
+  .ls table { width: 100%; border-collapse: collapse; font: 18px Fontin, Georgia, serif; }
+  .ls th { text-align: left; color: var(--muted); font: 16px "Fontin SmallCaps", Georgia, serif; padding: 8px 14px 6px;
+    position: sticky; top: 0; background: #0c0a08; }
+  .ls td { padding: 6px 14px; border-top: 1px solid rgba(255,255,255,.03); }
+  .ls tr:nth-child(even) td { background: var(--bg-row); }
+  .ls td.p { color: #fff; } .ls td.p small { color: var(--muted); font-size: 15px; margin-left: 4px; }
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--good);
+    margin-right: 6px; }
+  .dot.away { background: var(--warn); }
+
+  .ft { display: flex; justify-content: flex-end; padding: 8px 14px; border-top: 1px solid var(--line);
+    color: var(--muted); }
+  .ft a { font: 15px "Fontin SmallCaps", Georgia, serif; color: var(--gold); text-decoration: none; border: 1px solid var(--gold-dim);
+    padding: 3px 9px; border-radius: 3px; }
+  kbd { font: 11px system-ui; border: 1px solid #555; border-bottom-width: 2px; border-radius: 3px;
+    padding: 0 4px; color: #bbb; }
+
+  .src { grid-column: 1 / -1; display: flex; gap: 0; margin-bottom: 6px; }
+  .src button { font: 15px "Fontin SmallCaps", Georgia, serif; color: var(--muted); background: none;
+    border: 1px solid var(--line); padding: 3px 10px; cursor: pointer; margin-right: -1px; }
+  .src button.on { color: #fff; border-color: var(--gold-dim); background: rgba(200,169,106,.12); position: relative; }
+  .src button:hover:not(.on) { color: var(--text); }
+  .ninja { grid-column: 1 / -1; color: var(--muted); font: 16px Fontin, Georgia, serif; line-height: 1.4; padding: 6px 0 2px; }
+  .bolt { color: var(--gold); margin-right: 7px; vertical-align: -1px; }
+  .busy .price, .busy .ls { opacity: .4; transition: opacity .15s; }
+
+  /* connector from panel to the hovered item */
+  #wire { position: absolute; pointer-events: none; }
+  /* dims the game while the panel is open; the hovered slot and the game's tooltip stay lit */
+  #scrim { position: absolute; inset: 0; pointer-events: none; transition: opacity .15s;
+    background: rgba(0,0,0,var(--dim,.45));
+    -webkit-mask: linear-gradient(#000 0 0), var(--hole) ; mask: linear-gradient(#000 0 0), var(--hole);
+    -webkit-mask-composite: xor; mask-composite: exclude; }
+
+  /* compact pill */
+  .pill { position: absolute; display: flex; align-items: center; gap: 10px; padding: 7px 12px;
+    background: var(--bg); border: 1px solid var(--gold-dim); font-size: 18px; cursor: pointer;
+    box-shadow: 0 6px 24px rgba(0,0,0,.6); white-space: nowrap; }
+  .pill b { color: #fff; font-size: 22px; font-weight: normal; }
+  .pill span { color: var(--muted); font: 15px Fontin, Georgia, serif; }
+
+  .note { position: absolute; font: 22px system-ui; color: #fff; background: rgba(0,0,0,.7);
+    padding: 10px 14px; border-left: 3px solid var(--gold); max-width: 520px; line-height: 1.35; }
+</style>
+</head>
+<body>
+<div id="proto">
+  <span>Layout:</span>
+  <button data-l="side" class="on">A · next to tooltip</button>
+  <button data-l="pill">B · pill over item</button>
+  <button data-l="above">C · above item</button>
+  <span style="margin-left:8px">Dim:</span>
+  <button data-d="none">off</button>
+  <button data-d="soft" class="on">soft</button>
+  <button data-d="hard">strong</button>
+  <span style="margin-left:8px">Notes:</span>
+  <button id="notes" class="on">on</button>
+</div>
+
+<div id="stage">
+  <div id="scrim"></div>
+  <svg id="wire" width="2560" height="1440"></svg>
+  <div id="root"></div>
+  <div id="notesLayer"></div>
+</div>
+
+<script>
+// ---------- fake data ----------
+// exchange rates in ex (would come from poe.ninja, cached ~30 min)
+const RATE = { exalted: 1, chaos: 4.2, alch: 0.7 };
+const NAME = { exalted: "ex", chaos: "chaos", alch: "alch" };
+function fmtEx(ex) { return (ex >= 10 ? Math.round(ex) : +ex.toFixed(1)) + " ex"; }
+
+const item = { name: "Rage Star", base: "Wrapped Greathelm", ilvl: 20,
+  // hovered slot (helmet) and the game's own tooltip, in screen px
+  slot: { x: 2045, y: 150, w: 140, h: 140 }, tip: { x: 1925, y: 425, w: 632, h: 362 } };
+
+const mods = [
+  { id: "armour",  t: "31% increased Armour",            tier: "T4", val: 31,  on: false, w: .55 },
+  { id: "life",    t: "+10 to maximum Life",             tier: "T7", val: 10,  on: true,  w: .25 },
+  { id: "mana",    t: "+15 to maximum Mana",             tier: "T6", val: 15,  on: false, w: .5 },
+  { id: "minion",  t: "+1 to Level of all Minion Skills", tier: "T1", val: 1,   on: true,  w: .08 },
+  { id: "light",   t: "+6% to Lightning Resistance",     tier: "T8", val: 6,   on: false, w: .6 },
+  { id: "regen",   t: "1.9 Life Regeneration per second", tier: "T6", val: 1.9, on: false, w: .5 },
+];
+const pseudo = [
+  { id: "p_res",  t: "+6% total Elemental Resistance", val: 6,  on: true, w: .45, pseudo: true },
+];
+
+let layout = new URLSearchParams(location.search).get("l") || "side", busy = false, open = true;
+const rand = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(7);
+
+function search() {
+  const all = [...pseudo, ...mods].filter(m => m.on);
+  let matched = 2303;
+  for (const m of all) matched = Math.max(3, Math.round(matched * m.w));
+  const n = Math.min(matched, 20);
+  const floor = 0.6 + (2303 / matched) * 0.05;
+  const rows = Array.from({ length: n }, (_, i) => {
+    // sellers list whole units in the currency they pick; we convert to ex for display
+    const pick = rand(), cur = i === 0 ? "alch" : pick < .55 ? "chaos" : pick < .85 ? "exalted" : "alch";
+    const target = floor + i * 0.25 * rand() + (i > 2 ? 3 : 0) * rand();
+    const amt = Math.max(1, Math.round(target / RATE[cur]));
+    const ex = +(amt * RATE[cur]).toFixed(1);
+    return { ex, amt, cur, ilvl: 40 + Math.round(rand() * 45), age: [ "51 min ago", "1 hr ago", "2 hr ago", "4 hr ago", "10 hr ago", "20 hr ago" ][Math.floor(rand() * 6)],
+      online: rand() > .35, instant: rand() > .3 };
+  }).sort((a, b) => a.ex - b.ex);
+  // whisper-only listings tend to be cheaper but half the sellers never answer
+  rows.forEach(x => { if (!x.instant && x.amt > 1) { x.amt -= 1; x.ex = +(x.amt * RATE[x.cur]).toFixed(1); } });
+  rows.sort((a, b) => a.ex - b.ex);
+  return { matched, rows };
+}
+let res = search();
+
+function orig(x) { return x.cur === "exalted" ? "" : ` <small>${x.amt} ${NAME[x.cur]}</small>`; }
+
+let source = "instant";
+function panelHTML() {
+  const r = source === "all" ? res.rows : source === "instant" ? res.rows.filter(x => x.instant) : [];
+  const matchedShown = source === "instant" ? Math.round(res.matched * .7) : res.matched;
+  const tabs = `<div class="src">${[["instant", "Instant buyout"], ["all", "All listings"], ["ninja", "poe.ninja"]]
+    .map(([k, t]) => `<button data-src="${k}" class="${source === k ? "on" : ""}">${t}</button>`).join("")}</div>`;
+  if (source === "ninja") return headHTML() + `<div class="price">${tabs}
+      <div class="ninja">poe.ninja only prices uniques, gems and currency.<br>A rare like this has no index there: use the trade listings.</div></div>`
+    + modsHTML() + `<div class="ft"><a href="#" onclick="return false">Open on poe.ninja ↗</a></div>`;
+  const med = r.length ? r[Math.floor(r.length / 3)].ex : 0;
+  const lo = r.length > 4 && matchedShown > 30;
+  const maxEx = Math.max(...r.map(x => x.ex), 1);
+  return headHTML() + `
+    <div class="price">${tabs}
+      <div class="big">${r.length ? fmtEx(med) : "—"}<small>${!r.length ? "no listings" : "median"}</small></div>
+      <div class="hist">${r.map((x, i) => `<i class="${i === Math.floor(r.length / 3) ? "me" : ""}" style="height:${8 + 28 * x.ex / maxEx}px"></i>`).join("")}</div>
+      <div class="sub">cheapest <b>${r[0] ? fmtEx(r[0].ex) : "—"}</b> · ${r.length} of <b>${matchedShown}</b> similar ·
+        <span class="conf ${lo ? "hi" : "lo"}">${lo ? "solid price" : "thin data"}</span></div>
+    </div>` + modsHTML() + `
+    <div class="ls"><table>
+      <tr><th>Price</th><th>iLvl</th><th>Listed</th></tr>
+      ${r.map(x => `<tr><td class="p">${x.instant ? '<svg class="bolt" viewBox="0 0 10 14" width="9" height="13" aria-label="instant buyout"><path d="M6 0 0 8h4l-1 6 7-9H6z" fill="currentColor"/></svg>' : `<span class="dot ${x.online ? "" : "away"}" title="${x.online ? "online" : "away"}"></span>`}${fmtEx(x.ex)}${orig(x)}</td><td>${x.ilvl}</td><td>${x.age}</td></tr>`).join("")}
+    </table></div>
+    <div class="ft"><a href="#" onclick="return false">Open on trade ↗</a></div>`;
+}
+function headHTML() {
+  return `<div class="hd"><span class="name">${item.name}</span><span class="base">${item.base} · ilvl ${item.ilvl}</span>
+      <span class="x" id="close"><svg viewBox="0 0 12 12" width="12" height="12"><path d="M2 2l8 8M10 2 2 10" stroke="currentColor" stroke-width="1.6"/></svg></span></div>`;
+}
+function modsHTML() {
+  const modRow = m => `
+    <div class="mod ${m.on ? "on" : "off"}" data-id="${m.id}">
+      <div class="ck">${m.on ? '<svg viewBox="0 0 12 12" width="11" height="11"><path d="M2 6.5 5 9.5 10 3" stroke="#000" stroke-width="2" fill="none"/></svg>' : ""}</div>
+      <div class="t ${m.pseudo ? "pseudo" : ""}">${m.t}</div>
+      <span class="tag ${m.tier === "T1" ? "t1" : ""}">${m.pseudo ? "pseudo" : m.tier}</span>
+      <input class="min" value="${m.pseudo || m.val >= 2 ? Math.floor(m.val * .9) : m.val}" title="minimum in the search">
+    </div>`;
+  return `<div class="mods">
+      ${mods.map(modRow).join("")}
+      <div class="sep">TOTALS</div>
+      ${pseudo.map(modRow).join("")}
+    </div>`;
+}
+
+const notes = {
+  side: [
+    [1240, 120, "Opens against the game's own tooltip, mods in the same order, so each line sits beside its twin."],
+    [1240, 980, "Click a mod to toggle it; the search reruns by itself (no Search button). Totals like elemental resistance sit apart."],
+  ],
+  pill: [[1240, 120, "Ctrl+D shows just the price and never takes the game's input. Click the pill to expand the full panel."]],
+  above: [[1240, 120, "Panel above the slot, listings under the mods. Pays off for items low in the inventory."]],
+};
+
+function render() {
+  const root = document.getElementById("root"), wire = document.getElementById("wire");
+  wire.innerHTML = ""; root.innerHTML = "";
+  if (!open) { paintScrim(); return; }
+  const s = item.slot, t = item.tip;
+  if (layout === "pill") {
+    const r = res.rows, med = r.length ? r[Math.floor(r.length / 3)].ex : 0;
+    root.innerHTML = `<div class="pill" id="pill" style="left:${s.x - 40}px;top:${s.y - 62}px">
+      <b>${fmtEx(med)}</b><span>${res.matched} similar · click to expand</span></div>`;
+    document.getElementById("pill").onclick = () => { layout = "side"; sync(); };
+  } else {
+    const el = document.createElement("div");
+    el.className = "pc" + (busy ? " busy" : "");
+    el.innerHTML = panelHTML();
+    root.appendChild(el);
+    let x, y;
+    if (layout === "side") { x = t.x - 470 - 14; y = t.y - 160; }
+    else { x = s.x + s.w / 2 - 235; y = 20; el.style.width = "470px"; }
+    el.style.left = x + "px"; el.style.top = y + "px";
+    if (layout === "above") { // keep the slot visible: panel sits left of it and points at it
+      el.style.left = (s.x - 470 - 20) + "px"; el.style.top = "20px";
+    }
+    const r = el.getBoundingClientRect(); // unscaled position via offset
+    const px = el.offsetLeft + el.offsetWidth, py = el.offsetTop + 22;
+    wire.innerHTML = `<path d="M${px} ${py} L${s.x} ${s.y + s.h / 2}" stroke="#c8a96a" stroke-width="2" opacity=".55" fill="none"/>
+      <rect x="${s.x}" y="${s.y}" width="${s.w}" height="${s.h}" fill="none" stroke="#c8a96a" stroke-width="2" opacity=".7"/>`;
+    el.querySelectorAll(".mod").forEach(row => row.onclick = e => {
+      if (e.target.classList.contains("min")) return;
+      const m = [...mods, ...pseudo].find(m => m.id === row.dataset.id); m.on = !m.on;
+      busy = true; render();
+      setTimeout(() => { res = search(); busy = false; render(); }, 350);
+    });
+    el.querySelectorAll("[data-src]").forEach(b => b.onclick = () => { source = b.dataset.src; render(); });
+    el.querySelector("#close").onclick = () => { open = false; render(); };
+  }
+  paintScrim();
+  const nl = document.getElementById("notesLayer");
+  nl.innerHTML = document.getElementById("notes").classList.contains("on")
+    ? (notes[layout] || []).map(([x, y, t]) => `<div class="note" style="left:${x - 700}px;top:${y}px">${t}</div>`).join("") : "";
+}
+
+let dim = "soft";
+function paintScrim() {
+  const sc = document.getElementById("scrim"), s = item.slot, t = item.tip;
+  const a = { none: 0, soft: .4, hard: .65 }[dim];
+  sc.style.opacity = open && layout !== "pill" && a ? 1 : 0;
+  sc.style.setProperty("--dim", a);
+  // two holes: the slot and the game's tooltip
+  const hole = `linear-gradient(#000 0 0) ${s.x}px ${s.y}px / ${s.w}px ${s.h}px no-repeat, linear-gradient(#000 0 0) ${t.x}px ${t.y}px / ${t.w}px ${t.h}px no-repeat`;
+  sc.style.setProperty("--hole", hole);
+}
+function sync() {
+  document.querySelectorAll("#proto [data-l]").forEach(b => b.classList.toggle("on", b.dataset.l === layout));
+  open = true; render();
+}
+document.querySelectorAll("#proto [data-l]").forEach(b => b.onclick = () => { layout = b.dataset.l; sync(); });
+document.querySelectorAll("#proto [data-d]").forEach(b => b.onclick = () => { dim = b.dataset.d;
+  document.querySelectorAll("#proto [data-d]").forEach(x => x.classList.toggle("on", x === b)); paintScrim(); });
+document.getElementById("notes").onclick = e => { e.target.classList.toggle("on"); render(); };
+addEventListener("keydown", e => { if (e.key === "Escape") { open = false; render(); }
+  if (e.key.toLowerCase() === "d" && e.ctrlKey) { e.preventDefault(); open = true; render(); } });
+
+function fit() { const k = Math.min(innerWidth / 2560, innerHeight / 1440);
+  document.getElementById("stage").style.transform = `scale(${k})`; }
+addEventListener("resize", fit); fit(); sync();
+</script>
+</body>
+</html>
