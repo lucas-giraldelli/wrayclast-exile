@@ -19,11 +19,15 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 shell_dir="$root/shell"
 have() { command -v "$1" >/dev/null 2>&1; }
 
-# the CLI: $WRAYCLAST_CLI, the "cli" set in the config, a local build, or PATH
+# the CLI: $WRAYCLAST_CLI, the "cli" set in the config, an installed release
+# (bin/ next to scripts/), a local build, or PATH
 config="${XDG_CONFIG_HOME:-$HOME/.config}/wrayclast/config.json"
 cli="${WRAYCLAST_CLI:-}"
 if [ -z "$cli" ] && [ -f "$config" ]; then
     cli="$(sed -n 's/.*"cli"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$config" | head -n1)"
+fi
+if [ -z "$cli" ] && [ -x "$root/bin/wrayclast" ]; then
+    cli="$root/bin/wrayclast"
 fi
 if [ -z "$cli" ] && [ -x "$root/cli/target/release/wrayclast" ]; then
     cli="$root/cli/target/release/wrayclast"

@@ -11,6 +11,34 @@ press Ctrl+D, and the panel opens beside the game's tooltip with the instant-buy
 - `design/prototype/`: the approved HTML mockup of the overlay. It uses the Fontin fonts
   installed on the system.
 
+## Install
+
+Needs a Wayland session with layer-shell (Hyprland 0.57+, KDE Plasma, Sway, niri...;
+not GNOME), [Quickshell](https://quickshell.org) and `wl-clipboard`. On Arch:
+`pacman -S quickshell wl-clipboard`.
+
+Download the latest `wrayclast-exile-*-x86_64-linux.tar.gz` from
+[Releases](https://github.com/lucas-giraldelli/wrayclast-exile/releases), then:
+
+```sh
+tar xzf wrayclast-exile-*-x86_64-linux.tar.gz
+cd wrayclast-exile-*-x86_64-linux
+./install.sh
+```
+
+It installs to `~/.local/share/wrayclast-exile` (no root), links `~/.local/bin/wrayclast`,
+starts the tray and adds it to `~/.config/autostart`. The tray starts the overlay and binds
+Ctrl+D while the game has focus; its menu changes the hotkey. `./install.sh --uninstall`
+removes it. The overlay is drawn in Fontin, the game's typeface: install it (free, from
+exljbris) for the intended look, otherwise your default font is used.
+
+Plain Hyprland (without uwsm) does not run `~/.config/autostart`: add
+`hl.exec_cmd("~/.local/share/wrayclast-exile/bin/wrayclast tray")` to your config.
+
+## Releasing
+
+Push a `v*` tag; the `release` workflow tests, builds and publishes the archive.
+
 ## CLI
 
 ```sh
@@ -59,8 +87,13 @@ does that. It waits for the bar's tray host, so it can start before the bar.
 shows the price-check hotkey and has "Change hotkey...", which opens a panel that
 takes the next key combination (a letter or digit with Ctrl, Alt or Shift, or an
 F key) and saves it as `"hotkey"` in `~/.config/wrayclast/config.json`, in
-Hyprland's form (`"CTRL + D"`). On Hyprland, read it in your config and the panel
-reloads Hyprland to apply it:
+Hyprland's form (`"CTRL + D"`). The tray binds it and follows config.json:
+
+- **Hyprland 0.57+** (Lua config): a runtime bind through `hyprctl eval`, put back
+  after every config reload. It runs only while Path of Exile 2 has focus and lets
+  the keys through, so Ctrl+D still reaches every other app. To bind the script
+  yourself instead (in a game submap, say), set `"bind": false` in config.json and
+  read the hotkey in your config; the hotkey panel reloads Hyprland after a change:
 
 ```lua
 local function wrayclastHotkey()
@@ -72,8 +105,6 @@ local function wrayclastHotkey()
 end
 hl.bind(wrayclastHotkey(), hl.dsp.exec_cmd("/path/to/wrayclast-exile/scripts/price-check.sh"))
 ```
-
-On other compositors the tray binds it itself and follows config.json:
 
 - **Sway**: `swaymsg bindsym` at runtime.
 - **KDE Plasma and others with the GlobalShortcuts portal**: a portal shortcut
@@ -91,7 +122,7 @@ The panel is a layer-shell surface, so it runs on any compositor that implements
 wlr-layer-shell: Hyprland, KDE Plasma (KWin), Sway, niri, river, Wayfire, COSMIC.
 GNOME (Mutter) has no layer-shell and is not supported.
 
-Bind `scripts/price-check.sh` to Ctrl+D in your compositor. On Hyprland it uses
+The hotkey runs `scripts/price-check.sh`. On Hyprland it uses
 `hyprctl` to send Ctrl+Alt+C to the game and read the cursor. On other Wayland
 compositors the CLI does it (`wrayclast cursor`, `wrayclast copy-item`): the game
 runs under Xwayland in every Wayland session, so it is reached through Xwayland's

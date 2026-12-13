@@ -1,0 +1,39 @@
+# Push a tag like v0.1.0 to build the CLI and publish a release with the
+# ready-to-install archive (see install.sh).
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    # the oldest supported Ubuntu keeps the glibc requirement low for other distros
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test
+        working-directory: cli
+        run: cargo test --release --locked
+      - name: Build
+        working-directory: cli
+        run: cargo build --release --locked
+      - name: Package
+        run: |
+          name="wrayclast-exile-${GITHUB_REF_NAME}-x86_64-linux"
+          mkdir -p "dist/$name/bin"
+          cp cli/target/release/wrayclast "dist/$name/bin/"
+          strip "dist/$name/bin/wrayclast"
+          cp -r shell scripts assets install.sh README.md LICENSE THIRD_PARTY.md "dist/$name/"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+          (cd dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/*.sha256 \
+            --title "$GITHUB_REF_NAME" --generate-notes
