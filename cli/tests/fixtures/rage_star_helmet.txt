@@ -1,0 +1,19 @@
+Item Class: Helmets
+Rarity: Rare
+Rage Star
+Wrapped Greathelm
+--------
+Armour: 156 (augmented)
+--------
+Requires: Level 16, 25 Str
+--------
+Sockets: S
+--------
+Item Level: 20
+--------
+31% increased Armour
++10 to maximum Life
++15 to maximum Mana
++1 to Level of all Minion Skills
++6% to Lightning Resistance
+1.9 Life Regeneration per second
