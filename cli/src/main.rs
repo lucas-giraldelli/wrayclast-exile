@@ -1,7 +1,7 @@
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use std::io::Read;
-use wrayclast::{parse_item, trade};
+use wrayclast::{parse_item, rates, trade};
 
 const DEFAULT_LEAGUE: &str = "Conquerors of Wraeclast";
 
@@ -32,6 +32,14 @@ enum Command {
         /// Print the query without sending it.
         #[arg(long)]
         dry_run: bool,
+    },
+    /// Currency rates to Exalted Orbs from poe.ninja (cached for 30 minutes).
+    Rates {
+        #[arg(long, default_value = DEFAULT_LEAGUE)]
+        league: String,
+        /// Ignore the cache.
+        #[arg(long)]
+        refresh: bool,
     },
 }
 
@@ -67,5 +75,6 @@ fn main() -> Result<()> {
             }
             print(&trade::search(&league, body, stats, limit)?)
         }
+        Command::Rates { league, refresh } => print(&rates::get(&league, refresh)?),
     }
 }

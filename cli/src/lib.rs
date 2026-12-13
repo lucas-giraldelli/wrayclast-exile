@@ -3,6 +3,7 @@
 pub mod data;
 pub mod item;
 pub mod pseudo;
+pub mod rates;
 pub mod stats;
 pub mod trade;
 
