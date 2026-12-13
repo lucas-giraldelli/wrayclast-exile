@@ -95,7 +95,23 @@ Singleton {
     }
 
     function close() {
+        if (!open)
+            return;
         open = false;
+        releaseTimer.restart();
+    }
+
+    // The panel takes the keyboard while the hotkey's Ctrl is still down, so the
+    // game never sees it released and acts as if Ctrl were held. Once the game
+    // has the keyboard back, tap Ctrl and Alt in it to reset that.
+    Timer {
+        id: releaseTimer
+        interval: 120
+        onTriggered: releaseProc.running = true
+    }
+    Process {
+        id: releaseProc
+        command: [Config.cli, "release-modifiers"]
     }
 
     function toggle(key) {
