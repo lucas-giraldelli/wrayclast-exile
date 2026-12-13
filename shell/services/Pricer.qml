@@ -148,6 +148,10 @@ Singleton {
 
     function buildRows(it) {
         const out = [];
+        // a weapon's damage per second, searched through the equipment filters
+        const dps = it.dps || [];
+        for (let i = 0; i < dps.length; i++)
+            out.push({ key: dps[i].id, text: dps[i].value + " " + dps[i].label, kind: "dps", tier: null, pseudo: false, on: false });
         for (let i = 0; i < it.mods.length; i++) {
             const m = it.mods[i];
             if (!m.trade_id)
@@ -166,7 +170,7 @@ Singleton {
         const next = [];
         for (let i = 0; i < rows.length; i++) {
             const r = Object.assign({}, rows[i]);
-            r.on = selected.some(s => (s.mod_index !== null && s.mod_index !== undefined) ? s.mod_index === r.key : s.trade_id.replace(/^pseudo\./, "") === r.key);
+            r.on = selected.some(s => (s.mod_index !== null && s.mod_index !== undefined) ? s.mod_index === r.key : s.trade_id.replace(/^(pseudo|weapon)\./, "") === r.key);
             next.push(r);
         }
         rows = next;

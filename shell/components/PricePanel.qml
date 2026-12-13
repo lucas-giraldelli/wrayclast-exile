@@ -270,17 +270,19 @@ Rectangle {
                     id: modRow
                     required property var modelData
                     required property int index
-                    readonly property bool firstPseudo: modelData.pseudo && (index === 0 || !Pricer.rows[index - 1].pseudo)
+                    // a label over the first row of the damage and the totals groups
+                    readonly property string group: modelData.kind === "dps" ? "Damage" : (modelData.pseudo ? "Totals" : "")
+                    readonly property bool firstOfGroup: group !== "" && (index === 0 || (Pricer.rows[index - 1].kind === "dps" ? "Damage" : (Pricer.rows[index - 1].pseudo ? "Totals" : "")) !== group)
                     Layout.fillWidth: true
-                    implicitHeight: rowLine.implicitHeight + 10 + (firstPseudo ? totalsLabel.implicitHeight + 8 : 0)
+                    implicitHeight: rowLine.implicitHeight + 10 + (firstOfGroup ? totalsLabel.implicitHeight + 8 : 0)
                     color: hover.containsMouse ? Theme.row : "transparent"
 
                     Txt {
                         id: totalsLabel
-                        visible: modRow.firstPseudo
+                        visible: modRow.firstOfGroup
                         x: Theme.pad
                         y: 4
-                        text: "TOTALS"
+                        text: modRow.group.toUpperCase()
                         caps: false
                         font.pixelSize: 12
                         font.letterSpacing: 1
@@ -313,11 +315,11 @@ Rectangle {
                             Layout.fillWidth: true
                             elide: Text.ElideRight
                             text: modRow.modelData.text
-                            color: modRow.modelData.pseudo ? Theme.pseudo : (modRow.modelData.on ? Theme.magic : Theme.magicOff)
+                            color: modRow.modelData.kind === "dps" ? (modRow.modelData.on ? Theme.text : Theme.muted) : (modRow.modelData.pseudo ? Theme.pseudo : (modRow.modelData.on ? Theme.magic : Theme.magicOff))
                         }
                         // tier chip (advanced copy only); "pseudo" for totals; non-explicit kinds named
                         Rectangle {
-                            readonly property string label: modRow.modelData.pseudo ? "pseudo" : (modRow.modelData.tier ? "T" + modRow.modelData.tier : (modRow.modelData.kind !== "explicit" ? modRow.modelData.kind : ""))
+                            readonly property string label: modRow.modelData.pseudo ? "pseudo" : (modRow.modelData.tier ? "T" + modRow.modelData.tier : (modRow.modelData.kind !== "explicit" && modRow.modelData.kind !== "dps" ? modRow.modelData.kind : ""))
                             visible: label !== ""
                             implicitWidth: tagLabel.implicitWidth + 10
                             implicitHeight: tagLabel.implicitHeight + 2
