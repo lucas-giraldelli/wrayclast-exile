@@ -42,7 +42,10 @@ pub struct Modifier {
     /// explicit, implicit, rune, enchant, desecrated, fractured, crafted, skill
     pub kind: String,
     pub affix: Option<String>,
+    /// The best tier when `tiers` has more than one.
     pub tier: Option<u32>,
+    /// The tier of each affix that adds up to this stat.
+    pub tiers: Vec<u32>,
     pub name: Option<String>,
     pub tags: Vec<String>,
     /// Numbers as shown on the item.
@@ -63,6 +66,9 @@ pub struct Modifier {
     pub trade_option: bool,
     #[serde(skip)]
     pub dp: bool,
+    /// The stat line with `#` for each rolled number, to write the line of a sum.
+    #[serde(skip)]
+    pub template: String,
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -489,6 +495,7 @@ pub fn parse_item(text: &str) -> Result<Item> {
         }
     }
 
+    item.mods = merge_same_stats(std::mem::take(&mut item.mods));
     for (i, m) in item.mods.iter_mut().enumerate() {
         m.index = i;
     }
@@ -539,6 +546,7 @@ fn to_modifier(text: String, kind: &str, header: Option<&Header>, p: ParsedStat)
         kind: kind.to_string(),
         affix: header.and_then(|h| h.affix.clone()),
         tier: header.and_then(|h| h.tier),
+        tiers: header.and_then(|h| h.tier).into_iter().collect(),
         name: header.and_then(|h| h.name.clone()),
         tags: header.map(|h| h.tags.clone()).unwrap_or_default(),
         values: p.raw.iter().map(|n| n.roll).collect(),
@@ -558,7 +566,71 @@ fn to_modifier(text: String, kind: &str, header: Option<&Header>, p: ParsedStat)
         option,
         trade_option: p.stat.trade.option,
         dp,
+        template: p.matcher.string.clone(),
     }
+}
+
+/// Add up the affixes that grant the same stat, as the game's tooltip and the trade site do.
+/// The advanced copy lists them apart, and searching for a part finds much weaker items.
+fn merge_same_stats(mods: Vec<Modifier>) -> Vec<Modifier> {
+    let mut out: Vec<Modifier> = Vec::with_capacity(mods.len());
+    for m in mods {
+        let same = |o: &&mut Modifier| {
+            m.trade_id.is_some()
+                && o.trade_id == m.trade_id
+                && o.kind == m.kind
+                && o.template == m.template
+                && o.values.len() == m.values.len()
+                && !m.values.is_empty()
+                && !m.trade_option
+        };
+        match out.iter_mut().find(same) {
+            Some(o) => add_to(o, m),
+            None => out.push(m),
+        }
+    }
+    out
+}
+
+fn add_to(total: &mut Modifier, m: Modifier) {
+    let add = |a: Option<f64>, b: Option<f64>| Some(round2(a? + b?));
+    for (a, b) in total.values.iter_mut().zip(&m.values) {
+        *a = round2(*a + b);
+    }
+    total.value = add(total.value, m.value);
+    total.min = add(total.min, m.min);
+    total.max = add(total.max, m.max);
+    // a sum has no roll range of its own: other affixes reach it too
+    total.ranges = vec![None; total.values.len()];
+    total.dp |= m.dp;
+    total.tiers.extend(m.tiers);
+    total.tier = total.tiers.iter().min().copied();
+    if total.affix != m.affix {
+        total.affix = None;
+    }
+    total.name = match (total.name.take(), m.name) {
+        (Some(a), Some(b)) => Some(format!("{a} + {b}")),
+        (a, b) => a.or(b),
+    };
+    for t in m.tags {
+        if !total.tags.contains(&t) {
+            total.tags.push(t);
+        }
+    }
+    let plus = total.text.starts_with('+');
+    let mut text = total.template.clone();
+    for v in &total.values {
+        text = text.replacen('#', &v.to_string(), 1);
+    }
+    total.text = if plus && !text.starts_with(['+', '-']) {
+        format!("+{text}")
+    } else {
+        text
+    };
+}
+
+fn round2(v: f64) -> f64 {
+    (v * 100.0).round() / 100.0
 }
 
 /// DPS from the weapon's displayed damage lines, which already include its quality

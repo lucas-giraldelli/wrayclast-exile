@@ -59,7 +59,8 @@ wl-paste | ./target/release/wrayclast search --dry-run   # print the query only
 
 `search` selects by default the pseudo totals the item has (total elemental and chaos
 resistance, life, mana, all attributes) plus explicit mods of tier 1 or 2 when the advanced
-copy shows tiers. Each selected stat searches for at least 90% of the item's value. Mod indexes
+copy shows tiers. Each selected stat searches for at least 90% of the item's value. Affixes that
+grant the same stat are added up into one, as the game's tooltip and the trade site do. Mod indexes
 for `--select` are the `index` fields printed by `parse`.
 
 The CLI respects the trade API rate limits: when a limit is reached or a 429 arrives, it stops

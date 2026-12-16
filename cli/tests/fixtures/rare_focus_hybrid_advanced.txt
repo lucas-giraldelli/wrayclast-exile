@@ -1,0 +1,20 @@
+Item Class: Foci
+Rarity: Rare
+Chimeric Weaver
+Voodoo Focus
+--------
+Energy Shield: 59 (augmented)
+--------
+Requires: Level 33, 48 Int
+--------
+Item Level: 44
+--------
+{ Prefix Modifier "Resolute" (Tier: 5) — Energy Shield }
+52(43-55)% increased Energy Shield
+{ Prefix Modifier "Sacred" (Tier: 4) — Mana, Energy Shield }
+21(21-26)% increased Energy Shield
++19(17-20) to maximum Mana
+{ Prefix Modifier "Cobalt" (Tier: 10) — Mana }
++21(15-24) to maximum Mana
+{ Suffix Modifier "of Rage" (Tier: 3) — Caster, Critical }
+24(20-24)% increased Critical Spell Damage Bonus

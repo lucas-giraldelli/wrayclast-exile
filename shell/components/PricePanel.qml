@@ -319,7 +319,7 @@ Rectangle {
                         }
                         // tier chip (advanced copy only); "pseudo" for totals; non-explicit kinds named
                         Rectangle {
-                            readonly property string label: modRow.modelData.pseudo ? "pseudo" : (modRow.modelData.tier ? "T" + modRow.modelData.tier : (modRow.modelData.kind !== "explicit" && modRow.modelData.kind !== "dps" ? modRow.modelData.kind : ""))
+                            readonly property string label: modRow.modelData.pseudo ? "pseudo" : (modRow.modelData.tier ? modRow.modelData.tiers.map(t => "T" + t).join(" + ") : (modRow.modelData.kind !== "explicit" && modRow.modelData.kind !== "dps" ? modRow.modelData.kind : ""))
                             visible: label !== ""
                             implicitWidth: tagLabel.implicitWidth + 10
                             implicitHeight: tagLabel.implicitHeight + 2

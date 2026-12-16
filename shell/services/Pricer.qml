@@ -21,7 +21,8 @@ Singleton {
     property string source: Config.source   // instant | all | ninja
 
     property var item: null
-    // [{ key, text, kind, tier, pseudo, on }] - key is the mod index or the pseudo id
+    // [{ key, text, kind, tier, tiers, pseudo, on }] - key is the mod index or the pseudo id;
+    // tiers has one entry per affix that adds up to the stat, tier is the best of them
     property var rows: []
     property var result: null
     property var rates: null
@@ -172,7 +173,7 @@ Singleton {
             const m = it.mods[i];
             if (!m.trade_id)
                 continue;
-            out.push({ key: m.index, text: m.text, kind: m.kind, tier: m.tier, pseudo: false, on: false });
+            out.push({ key: m.index, text: m.text, kind: m.kind, tier: m.tier, tiers: m.tiers || [], pseudo: false, on: false });
         }
         for (let i = 0; i < it.pseudo.length; i++) {
             const p = it.pseudo[i];

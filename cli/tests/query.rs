@@ -46,6 +46,27 @@ fn helmet_default_query() {
     assert_eq!(all["query"]["status"]["option"], "available");
 }
 
+// Catches: two affixes of the same stat searched as parts. The trade site only knows the sum,
+// so a part's minimum matches much weaker items and the price comes out too low.
+#[test]
+fn same_stat_affixes_are_searched_as_their_sum() {
+    let item = fixture("rare_focus_hybrid_advanced.txt");
+    let mods: Vec<(&str, &[u32])> =
+        item.mods.iter().map(|m| (m.text.as_str(), m.tiers.as_slice())).collect();
+    assert_eq!(
+        mods,
+        vec![
+            ("73% increased Energy Shield", &[5, 4][..]),
+            ("+40 to maximum Mana", &[4, 10][..]),
+            ("24(20-24)% increased Critical Spell Damage Bonus", &[3][..]),
+        ]
+    );
+    let sel = parse_selectors("0,1,pseudo_total_mana").unwrap();
+    let mins: Vec<Option<f64>> =
+        select_stats(&item, Some(&sel)).unwrap().iter().map(|s| s.min).collect();
+    assert_eq!(mins, vec![Some(65.0), Some(36.0), Some(36.0)]);
+}
+
 // Catches: --select parsing (indexes and short pseudo ids) and decimal rounding toward worse.
 #[test]
 fn explicit_selection() {
